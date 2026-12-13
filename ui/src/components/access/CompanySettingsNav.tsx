@@ -7,6 +7,7 @@ import { useHiddenSettings } from "@/hooks/useHiddenSettings";
 import { INSTANCE_SETTINGS_PATH_PREFIX } from "@/lib/instance-settings";
 import { useLocation, useNavigate } from "@/lib/router";
 import { usePluginSlots } from "@/plugins/slots";
+import { useTranslation } from "@/i18n";
 
 interface CompanySettingsPluginSlotLike {
   id: string;
@@ -18,27 +19,28 @@ interface CompanySettingsPluginSlotLike {
 interface CompanySettingsNavItem {
   value: string;
   label: string;
+  labelKey?: string;
   href: string;
   hiddenKey?: string;
   hideOnCloud?: boolean;
 }
 
 const builtInPrefixItems: readonly CompanySettingsNavItem[] = [
-  { value: "general", label: "General", href: "/company/settings" },
-  { value: "instance-profile", label: "Profile", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/profile`, hiddenKey: "instance.profile" },
-  { value: "members", label: "Members", href: "/company/settings/members", hiddenKey: "company.members" },
+  { value: "general", label: "General", labelKey: "settingsSidebar.general", href: "/company/settings" },
+  { value: "instance-profile", label: "Profile", labelKey: "settingsSidebar.profile", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/profile`, hiddenKey: "instance.profile" },
+  { value: "members", label: "Members", labelKey: "settingsSidebar.members", href: "/company/settings/members", hiddenKey: "company.members" },
 ];
 
 const builtInSuffixItems: readonly CompanySettingsNavItem[] = [
-  { value: "secrets", label: "Secrets", href: "/company/settings/secrets", hiddenKey: "company.secrets" },
-  { value: "instance-environments", label: "Environments", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/environments`, hiddenKey: "instance.environments" },
-  { value: "connections", label: "Connections", href: "/company/settings/connections" },
-  { value: "instance-access", label: "Access", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/access`, hiddenKey: "instance.access" },
-  { value: "export", label: "Export", href: "/company/export", hiddenKey: "company.export" },
-  { value: "import", label: "Import", href: "/company/import", hiddenKey: "company.import", hideOnCloud: true },
-  { value: "instance-experimental", label: "Experimental", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/experimental`, hiddenKey: "instance.experimental" },
-  { value: "instance-plugins", label: "System plugins", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/plugins`, hiddenKey: "instance.plugins" },
-  { value: "instance-adapters", label: "Adapters", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/adapters`, hiddenKey: "instance.adapters" },
+  { value: "secrets", label: "Secrets", labelKey: "settingsSidebar.secrets", href: "/company/settings/secrets", hiddenKey: "company.secrets" },
+  { value: "instance-environments", label: "Environments", labelKey: "settingsSidebar.environments", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/environments`, hiddenKey: "instance.environments" },
+  { value: "connections", label: "Connections", labelKey: "settingsSidebar.connections", href: "/company/settings/connections" },
+  { value: "instance-access", label: "Access", labelKey: "settingsSidebar.access", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/access`, hiddenKey: "instance.access" },
+  { value: "export", label: "Export", labelKey: "settingsSidebar.export", href: "/company/export", hiddenKey: "company.export" },
+  { value: "import", label: "Import", labelKey: "settingsSidebar.import", href: "/company/import", hiddenKey: "company.import", hideOnCloud: true },
+  { value: "instance-experimental", label: "Experimental", labelKey: "settingsSidebar.experimental", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/experimental`, hiddenKey: "instance.experimental" },
+  { value: "instance-plugins", label: "System plugins", labelKey: "settingsSidebar.systemPlugins", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/plugins`, hiddenKey: "instance.plugins" },
+  { value: "instance-adapters", label: "Adapters", labelKey: "settingsSidebar.adapters", href: `${INSTANCE_SETTINGS_PATH_PREFIX}/adapters`, hiddenKey: "instance.adapters" },
 ];
 
 export type CompanySettingsTab =
@@ -143,6 +145,7 @@ export function getCompanySettingsTab(
 }
 
 export function CompanySettingsNav() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const { selectedCompanyId } = useCompany();
@@ -168,11 +171,16 @@ export function CompanySettingsNav() {
         };
       });
 
-    return [...builtInPrefixItems, ...pluginItems, ...builtInSuffixItems].filter((item) => {
-      if (item.hideOnCloud && isCloud) return false;
-      return !item.hiddenKey || !hiddenSettings.has(item.hiddenKey);
-    });
-  }, [companySettingsPluginSlots, hiddenSettings, isCloud]);
+    return [...builtInPrefixItems, ...pluginItems, ...builtInSuffixItems]
+      .filter((item) => {
+        if (item.hideOnCloud && isCloud) return false;
+        return !item.hiddenKey || !hiddenSettings.has(item.hiddenKey);
+      })
+      .map((item) => ({
+        ...item,
+        label: item.labelKey ? t(item.labelKey, { defaultValue: item.label }) : item.label,
+      }));
+  }, [companySettingsPluginSlots, hiddenSettings, isCloud, t]);
 
   const activeTab = getCompanySettingsTab(location.pathname, companySettingsPluginSlots);
 

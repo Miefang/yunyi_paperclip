@@ -1,33 +1,26 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#18181b" />
-    <meta name="apple-mobile-web-app-title" content="Paperclip" />
-    <title>Paperclip</title>
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-title" content="yunyi_paperclip" />
+    <title>yunyi_paperclip</title>
     <!-- PAPERCLIP_RUNTIME_BRANDING_START -->
     <!-- PAPERCLIP_RUNTIME_BRANDING_END -->
     <!-- PAPERCLIP_FAVICON_START -->
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" href="/yunyi-logo.png" />
+    <link rel="apple-touch-icon" href="/yunyi-logo.png" />
     <!-- PAPERCLIP_FAVICON_END -->
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
     <script>
       (() => {
-        const key = "paperclip.theme";
-        const darkThemeColor = "#18181b";
+        const key = "yunyi_paperclip.theme";
+        const darkThemeColor = "#141414";
         const lightThemeColor = "#ffffff";
         try {
           const stored = window.localStorage.getItem(key);
-          const prefersDark =
-            typeof window.matchMedia === "function" &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches;
-          const fallback = prefersDark ? "dark" : "light";
-          const theme = stored === "light" || stored === "dark" ? stored : fallback;
+          const theme = stored === "dark" ? "dark" : "light";
           const isDark = theme === "dark";
           document.documentElement.classList.toggle("dark", isDark);
           document.documentElement.style.colorScheme = isDark ? "dark" : "light";
@@ -36,8 +29,8 @@
             themeColorMeta.setAttribute("content", isDark ? darkThemeColor : lightThemeColor);
           }
         } catch {
-          document.documentElement.classList.add("dark");
-          document.documentElement.style.colorScheme = "dark";
+          document.documentElement.classList.remove("dark");
+          document.documentElement.style.colorScheme = "light";
         }
       })();
     </script>
@@ -49,14 +42,14 @@
     <section id="paperclip-startup" role="status" aria-live="polite" hidden>
       <div class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center space-y-4 px-4 py-10">
         <div>
-          <h1 id="paperclip-startup-title" class="text-lg font-semibold">Paperclip couldn’t start</h1>
+          <h1 id="paperclip-startup-title" class="text-lg font-semibold">yunyi_paperclip 无法启动</h1>
           <p id="paperclip-startup-message" class="mt-1 text-sm text-muted-foreground">
-            Part of the app failed to load. Check your connection and reload this page to try again.
+            部分应用资源加载失败，请检查网络连接后刷新页面重试。
           </p>
         </div>
         <div>
           <button id="paperclip-startup-reload" type="button" class="inline-flex items-center rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground">
-            Reload page
+            重新加载页面
           </button>
         </div>
       </div>
@@ -82,8 +75,8 @@
         };
         const onFailure = () => {
           if (finished()) return cleanup();
-          title.textContent = "Paperclip couldn’t start";
-          message.textContent = "Part of the app failed to load. Check your connection and reload this page to try again.";
+          title.textContent = "yunyi_paperclip 无法启动";
+          message.textContent = "部分应用资源加载失败，请检查网络连接后刷新页面重试。";
           notice.hidden = false;
         };
         const onError = (event) => {
@@ -97,8 +90,8 @@
         const timer = setTimeout(() => {
           if (finished()) return cleanup();
           if (!notice.hidden) return;
-          title.textContent = "Paperclip is taking longer to load";
-          message.textContent = "You can keep waiting, or reload this page to try again.";
+          title.textContent = "yunyi_paperclip 加载时间较长";
+          message.textContent = "你可以继续等待，或者刷新页面重试。";
           notice.hidden = false;
         }, 30_000);
         window.addEventListener("error", onError, true);

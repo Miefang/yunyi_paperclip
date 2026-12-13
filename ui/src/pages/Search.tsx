@@ -123,6 +123,8 @@ export function buildSearchUrl(
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+import { useTranslation } from "../i18n";
+
 function shapeError(error: unknown): { message: string; status?: number } {
   if (!error) return { message: "Unknown error" };
   const status = (error as { status?: number } | null)?.status;
@@ -133,6 +135,7 @@ function shapeError(error: unknown): { message: string; status?: number } {
 }
 
 export function Search() {
+  const { t } = useTranslation();
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
   const { openNewIssue } = useDialogActions();
@@ -158,8 +161,8 @@ export function Search() {
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
   useEffect(() => {
-    setBreadcrumbs([{ label: "Search" }]);
-  }, [setBreadcrumbs]);
+    setBreadcrumbs([{ label: t("settings.searchTitle") }]);
+  }, [setBreadcrumbs, t]);
 
   useEffect(() => {
     if (!selectedCompanyId) return;

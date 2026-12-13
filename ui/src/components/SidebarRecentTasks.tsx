@@ -34,6 +34,7 @@ import { SidebarSection } from "./SidebarSection";
 import { RecentTaskNavItem } from "./RecentTaskNavItem";
 import { useLocation } from "@/lib/router";
 import { taskStatusIconProps } from "@/lib/task-status-presentation";
+import { useTranslation } from "../i18n";
 
 const RECENT_TASK_MENU_ITEM_CLASS =
   "h-(--profile-popover-row-height) gap-(--profile-popover-row-gap) rounded-lg px-2.5 py-0 text-(length:--text-compact) font-medium leading-(--profile-popover-label-line-height) focus:bg-accent/50 focus:text-foreground";
@@ -101,6 +102,7 @@ function RecentTasksList({
   userId: string | null;
   liveIssueIds: ReadonlySet<string>;
 }) {
+  const { t } = useTranslation();
   const { entries, storageKey } = useRecentTasks({ companyId, userId });
   const { pathname } = useLocation();
   const queryClient = useQueryClient();
@@ -278,7 +280,7 @@ function RecentTasksList({
           onSelect={() => beginRename(entry)}
         >
           <Pencil aria-hidden="true" />
-          Rename
+          {t("nav.rename")}
         </DropdownMenuItem>
         <DropdownMenuItem
           className={RECENT_TASK_MENU_ITEM_CLASS}
@@ -286,7 +288,7 @@ function RecentTasksList({
           onSelect={() => void archiveTask(entry)}
         >
           <Archive aria-hidden="true" />
-          Archive
+          {t("nav.archive")}
         </DropdownMenuItem>
         <DropdownMenuItem
           className={RECENT_TASK_MENU_ITEM_CLASS}
@@ -294,7 +296,7 @@ function RecentTasksList({
           onSelect={() => void toggleTaskPause(entry)}
         >
           <RefreshCw aria-hidden="true" />
-          Pause/Restart
+          {t("nav.pauseRestart")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -303,7 +305,7 @@ function RecentTasksList({
 
   return (
     <>
-      <SidebarSection label="Recent Tasks">
+      <SidebarSection label={t("nav.recentTasks")}>
         {entries.map(renderTaskRow)}
       </SidebarSection>
 
@@ -316,12 +318,12 @@ function RecentTasksList({
         <DialogContent className="sm:max-w-md">
           <form className="grid gap-4" onSubmit={(event) => void submitRename(event)}>
             <DialogHeader>
-              <DialogTitle>Rename task</DialogTitle>
-              <DialogDescription>Choose a short, clear name for this task.</DialogDescription>
+              <DialogTitle>{t("nav.renameTaskTitle")}</DialogTitle>
+              <DialogDescription>{t("nav.renameTaskDesc")}</DialogDescription>
             </DialogHeader>
             <Input
               autoFocus
-              aria-label="Task name"
+              aria-label={t("nav.taskNameAria")}
               value={renameValue}
               disabled={pendingAction === "rename"}
               onChange={(event) => setRenameValue(event.target.value)}
@@ -333,13 +335,13 @@ function RecentTasksList({
                 disabled={pendingAction === "rename"}
                 onClick={() => setRenameEntry(null)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={pendingAction === "rename" || !renameValue.trim()}
               >
-                {pendingAction === "rename" ? "Saving..." : "Save"}
+                {pendingAction === "rename" ? t("common.saving") : t("common.save")}
               </Button>
             </DialogFooter>
           </form>

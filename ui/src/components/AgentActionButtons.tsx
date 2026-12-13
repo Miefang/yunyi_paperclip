@@ -157,15 +157,17 @@ export async function loadDuplicateInstructionsBundle(
  * agents list rows. Encapsulates the invoke / pause / resume / terminate /
  * duplicate / reset-session mutations so callers do not diverge in behavior.
  */
+import { useTranslation } from "../i18n";
+
 export function AgentActionButtons({
   agent,
   companyId,
   size = "sm",
-  assignLabel = "Assign Task",
+  assignLabel,
   showAssignIcon = true,
   assignIcon: AssignIcon = Plus,
   showChat = false,
-  runLabel = "Run now",
+  runLabel,
   showStatus = true,
   showRun = true,
   actionsDisabled = false,
@@ -223,6 +225,9 @@ export function AgentActionButtons({
   children?: React.ReactNode;
   className?: string;
 }) {
+  const { t } = useTranslation();
+  const resolvedAssignLabel = assignLabel ?? t("nav.newTask");
+  const resolvedRunLabel = runLabel ?? t("routines.runNow");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { openNewIssue } = useDialogActions();
@@ -520,21 +525,21 @@ export function AgentActionButtons({
                   })}
                 >
                   <Trash2 className={cn(icon, "text-destructive")} />
-                  Terminate
+                  {t("agents.terminate")}
                 </button>
               </>
             )}
           </PopoverContent>
         </Popover>
-        {showChat && <Button variant="outline" size={size} aria-label={`Chat with ${agent.name}`} title="Chat with this agent"
+        {showChat && <Button variant="outline" size={size} aria-label={`${t("agents.chatAction")} ${agent.name}`} title={t("agents.chatAction")}
           disabled={disabled} onClick={() => { if (!onBeforeNavigate || onBeforeNavigate()) navigate(`/chats/${canonicalAgentRef}`); }}>
           <MessagesSquare className="size-4" />
-          Chat
+          {t("agents.chatAction")}
         </Button>}
         {needsSetup ? (
           <Button size={size} disabled={disabled} onClick={finishSetup}>
             <Play className="size-4" />
-            Finish setup
+            {t("agents.configure")}
           </Button>
         ) : (
           <Button
@@ -544,7 +549,7 @@ export function AgentActionButtons({
             title={workActionsDisabled ? workActionsDisabledReason : undefined}
           >
             {showAssignIcon && <AssignIcon className="size-4" />}
-            {assignLabel}
+            {resolvedAssignLabel}
           </Button>
         )}
         {pauseDialog}
@@ -571,7 +576,7 @@ export function AgentActionButtons({
         title={workActionsDisabled ? workActionsDisabledReason : undefined}
       >
         <Plus className="h-3.5 w-3.5 sm:mr-1" />
-        <span className="hidden sm:inline">{assignLabel}</span>
+        <span className="hidden sm:inline">{resolvedAssignLabel}</span>
       </Button>
       {needsSetup ? (
         <Button variant="outline" size={size} disabled={disabled} onClick={() => {
@@ -582,14 +587,14 @@ export function AgentActionButtons({
             ...(agent.adapterType === "paperclip_runner" ? { runner: "paperclip" } : ["codex_local", "claude_local", "opencode_local", "pi_local"].includes(agent.adapterType) ? { runner: "legacy" } : {}),
             ...pendingAgentSetupChoice(agent),
           })}`);
-        }}>Finish setup</Button>
+        }}>{t("agents.configure")}</Button>
       ) : showRun && <RunButton
         onClick={() => {
           if (navigateToRunOnInvoke && !confirmNavigationStart(agentActionStartedDirtyRef)) return;
           agentAction.mutate("invoke");
         }}
         disabled={assignAndRunDisabled}
-        label={runLabel}
+        label={resolvedRunLabel}
         size={size}
       />}
       {!needsSetup && (agent.status === "error" ? (

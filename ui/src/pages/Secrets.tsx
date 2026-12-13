@@ -156,6 +156,7 @@ import {
 import type { MyUserSecretEntry } from "../api/secrets";
 import { describeError } from "@/api/errors";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
+import { useTranslation } from "../i18n";
 
 type CreateMode = "managed" | "external";
 // "value" writes a new secret value (for external references: through to the
@@ -725,6 +726,7 @@ export function getAwsManagedPathPreview(input: {
 }
 
 export function Secrets() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { selectedCompanyId } = useCompany();
   const { setBreadcrumbs } = useBreadcrumbs();
@@ -811,8 +813,8 @@ export function Secrets() {
   const [newFolderError, setNewFolderError] = useState<string | null>(null);
 
   useEffect(() => {
-    setBreadcrumbs([{ label: "Secrets" }]);
-  }, [setBreadcrumbs]);
+    setBreadcrumbs([{ label: t("settings.secretsTitle") }]);
+  }, [setBreadcrumbs, t]);
 
   const secretsQuery = useQuery({
     queryKey: selectedCompanyId
@@ -2202,7 +2204,7 @@ export function Secrets() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-muted-foreground" />
-            <h1 className="text-lg font-semibold">Secrets</h1>
+            <h1 className="text-lg font-semibold">{t("settings.secretsTitle")}</h1>
           </div>
           <div className="flex items-center gap-2">
             <DropdownMenu>
@@ -2220,20 +2222,20 @@ export function Secrets() {
                     setNewFolderError(null);
                   }}
                 >
-                  <FolderPlus className="h-4 w-4" /> New folder
+                  <FolderPlus className="h-4 w-4" /> {t("settings.secretsNewFolder")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => openImportFromVault()} data-testid="import-from-vault-button">
-                  <Cloud className="h-4 w-4" /> Import from a vault
+                  <Cloud className="h-4 w-4" /> {t("settings.secretsImportFromVault")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <Button data-toolbar-primary onClick={openCreateSecret} size="sm">
-              <Plus className="mr-1 h-3.5 w-3.5" /> New secret
+              <Plus className="mr-1 h-3.5 w-3.5" /> {t("settings.secretsNewSecret")}
             </Button>
           </div>
         </div>
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-          API keys and tokens your agents use while they work.
+          {t("settings.secretsDesc")}
           <HowSecretsWork />
         </p>
       </div>
@@ -2245,9 +2247,9 @@ export function Secrets() {
       >
         <PageTabBar
           items={[
-            { value: "secrets", label: "Secrets" },
-            { value: "my-secrets", label: "My secrets" },
-            ...(hideVaultsTab ? [] : [{ value: "vaults", label: "Vaults" }]),
+            { value: "secrets", label: t("settings.secretsTabSecrets") },
+            { value: "my-secrets", label: t("settings.secretsTabMySecrets") },
+            ...(hideVaultsTab ? [] : [{ value: "vaults", label: t("settings.secretsTabVaults") }]),
             ...(hideProposalsTab
               ? []
               : [
@@ -2255,7 +2257,7 @@ export function Secrets() {
                     value: "proposals",
                     label: (
                       <span className="inline-flex items-center gap-1.5">
-                        Proposals
+                        {t("settings.secretsTabProposals")}
                         {pendingProposalCount > 0 ? (
                           <Badge
                             variant="outline"

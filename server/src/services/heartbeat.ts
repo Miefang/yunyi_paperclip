@@ -1,4 +1,5 @@
 import { registerHeldPreparationResumer } from "./interrupted-preparation-hold-settlement.js";
+import { downgradePaperclipRunnerToLegacy, isLocalPaperclipRunnerBinaryAvailable } from "./agent-runner-selection.js";
 import { antigravitySwarmQuotaScope } from "./antigravity-swarm.js";
 import { registerCompletedTurnCleanupResumer } from "./native-runtime/completed-turn-cleanup-hold-settlement.js";
 import { endStorageOutageWaitOn, reportStorageOutageWaitsTo, runInOwnStorageScope } from "../storage/storage-unavailable.js";
@@ -2252,6 +2253,21 @@ export function heartbeatService(
       const selectedAdapter = claimedAdapterType(run);
       if (selectedAdapter && selectedAdapter !== agent.adapterType) {
         throw new Error("Agent adapter changed during startup; start a new turn with the updated agent.");
+      }
+      if (agent.adapterType === "paperclip_runner" && !isLocalPaperclipRunnerBinaryAvailable()) {
+        const defaultEnv = agent.defaultEnvironmentId
+          ? await environmentsSvc.getById(agent.defaultEnvironmentId)
+          : null;
+        if (!defaultEnv || defaultEnv.driver === "local") {
+          const downgraded = downgradePaperclipRunnerToLegacy(parseObject(agent.adapterConfig));
+          if (downgraded) {
+            logger.info(
+              { agentId: agent.id, runId: run.id, fallbackAdapterType: downgraded.adapterType },
+              "paperclip-runner binary unavailable locally; falling back to legacy adapter",
+            );
+            agent = { ...agent, adapterType: downgraded.adapterType, adapterConfig: downgraded.adapterConfig };
+          }
+        }
       }
 
       const dispatchIssueId = readNonEmptyString(parseObject(run.contextSnapshot).issueId);

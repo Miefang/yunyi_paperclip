@@ -18,14 +18,15 @@ import { aiConnectionsApi } from "@/api/ai-connections";
 import { cloudInferenceApi } from "@/api/cloud-inference";
 import { aiProviderForAdapter } from "./ai-connections/AiConnectionField";
 import { useConnectionModelsState } from "./ai-connections/useConnectionModels";
-import type { AiConnectionBinding } from "@paperclipai/shared";
+import type { AiConnectionBinding, AiProviderRouting } from "@paperclipai/shared";
+import { aiProviderRoutingSchema, aiRoutingModel, createAiConnectionSchema } from "@paperclipai/shared";
 import { storeProviderApiKey } from "../lib/provider-credential";
 import { SavedProviderKeySelect, useSavedProviderKeys } from "./onboarding/SavedProviderKeySelect";
 import { OnboardingGatewaySetup } from "./onboarding/OnboardingGatewaySetup";
 import { randomAgentAppearance, resolveAgentAppearance, agentAppearanceSchema } from "@paperclipai/shared";
 import { OnboardingCharacter } from "./onboarding/OnboardingCharacter";
 import { useEffect, useState, useMemo, useRef } from "react";
-import type { ComponentType, CSSProperties } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import type {
@@ -160,6 +161,7 @@ import { DEFAULT_CURSOR_LOCAL_MODEL } from "@paperclipai/adapter-cursor-local";
 import { DEFAULT_GEMINI_LOCAL_MODEL } from "@paperclipai/adapter-gemini-local";
 import { DEFAULT_KIMI_LOCAL_MODEL } from "@paperclipai/adapter-kimi-local";
 import { DEFAULT_OPENCODE_LOCAL_MODEL, isValidOpenCodeModelId } from "@paperclipai/adapter-opencode-local";
+import { PaperclipLockup } from "./PaperclipLockup";
 import {
   canGoBackFromOnboardingStep,
   canJumpToOnboardingStep,
@@ -185,6 +187,7 @@ import { OnboardingHeading } from "./onboarding/OnboardingPrimitives";
 import { DEFAULT_AGENT_ROLE } from "../lib/onboarding-agent-role";
 import { capsuleHeroMotion, capsuleRoomEnter, capsuleRoomExit, heroRoomArrival, heroRoomMotion, ledeMotion, stepContentMotion, titleSwapMotion } from "./onboarding/onboarding-motion";
 import { Badge } from "@/components/ui/badge";
+import { useTranslation } from "@/i18n";
 import {
   captureOnboardingStepCompleted,
   captureOnboardingStepFailed,
@@ -203,8 +206,39 @@ type Step = 0 | 1 | 2 | 3 | 4 | 5;
 // Plugin/external adapters use arbitrary type ids, so this mirrors the master
 // wizard's registry-driven approach rather than a fixed union.
 type AdapterType = string;
+type CustomOnboardingSource = "relay";
 
-const ONBOARDING_ADAPTER_TYPES = new Set(["claude_local", "codex_local"]);
+const ONBOARDING_ADAPTER_TYPES = new Set([
+  "claude_local",
+  "codex_local",
+  "opencode_local",
+]);
+const ONBOARDING_TILE_ORDER: Record<string, number> = {
+  claude_local: 0,
+  codex_local: 1,
+};
+const DEFAULT_RELAY_BASE_URL = "https://api.zyai.online/v1";
+
+function adapterForRelayProtocol(protocol: "chat" | "messages" | "responses"): AdapterType {
+  if (protocol === "messages") return "claude_local";
+  if (protocol === "responses") return "codex_local";
+  return "opencode_local";
+}
+
+function normalizeRelayBaseUrl(rawUrl: string, protocol: "chat" | "messages" | "responses"): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || protocol === "messages") return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === "/" || parsed.pathname === "") {
+      parsed.pathname = "/v1";
+      return parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // let schema validator surface invalid URL errors
+  }
+  return trimmed.replace(/\/+$/, "");
+}
 
 function restoreOnboardingAdapterType(savedAdapterType: unknown, provider?: unknown, savedCopilot?: unknown): AdapterType {
   if (savedAdapterType === "paperclip_runner" && provider === "pi") return "pi_local";
@@ -276,6 +310,16 @@ function OpenAiBlossom({ className }: { className?: string }) {
   );
 }
 
+function RelayApiMark({ className }: { className?: string }) {
+  return (
+    <img
+      src="/yunyi-logo.png"
+      alt="yunyi_paperclip"
+      className={cn("size-full rounded-lg object-contain", className)}
+    />
+  );
+}
+
 const MODEL_SOURCE_INLINE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
   codex_local: OpenAiBlossom,
 };
@@ -291,6 +335,7 @@ const MODEL_SOURCE_INLINE_MARKS: Record<string, ComponentType<{ className?: stri
 const API_KEY_ENV_KEYS: Record<string, string> = {
   claude_local: ANTHROPIC_API_KEY_ENV_KEY,
   codex_local: "OPENAI_API_KEY",
+  opencode_local: "OPENAI_API_KEY",
 };
 
 function apiKeyEnvKeyFor(adapterType: string): string {
@@ -492,6 +537,7 @@ function OnboardingWizardInner({
   // Managed stacks create organizations on Cloud, so the route below never
   // resolves into the create wizard there — see resolveRouteOnboardingOptions.
   const cloudInstance = useCloudInstance();
+  const { t } = useTranslation();
 
   // Support opening the wizard from a route (e.g. /onboarding or an existing
   // company's "add agent" entry point) in addition to the dialog context.
@@ -687,6 +733,11 @@ function OnboardingWizardInner({
    * `localStorage`, and a provider key does not belong there.
    */
   const [apiKey, setApiKey] = useState("");
+  const [customSourceKind, setCustomSourceKind] = useState<CustomOnboardingSource | null>(null);
+  const [relayBaseUrl, setRelayBaseUrl] = useState(DEFAULT_RELAY_BASE_URL);
+  const [relayProtocol, setRelayProtocol] = useState<"chat" | "messages" | "responses">("chat");
+  const [relayAuth, setRelayAuth] = useState<"bearer" | "api_key" | "none">("bearer");
+  const [relayModel, setRelayModel] = useState("");
   // The owner's stored Claude subscription login, read right before the hire
   // (see handleGiveHeartbeat). Onboarding applies it with no extra control,
   // so nothing else reads this state yet.
@@ -711,10 +762,15 @@ function OnboardingWizardInner({
     ? selectedSavedKey.id
     : savedKeys.options[0]?.id;
   const selectedApiKey = savedKeys.options.find((option) => option.id === selectedApiKeyId);
-  const credentialMode = credentialModeChoice ?? (
-    (savedKeys.subscriptions.length > 0 || (adapterType === "claude_local" && savedKeys.storedLogin.data))
-      ? "subscription" : savedKeys.options.length || adapterType === "opencode_local" ? "api" : "subscription"
-  );
+  const credentialMode = customSourceKind
+    ? "api"
+    : credentialModeChoice ?? (
+        (savedKeys.subscriptions.length > 0 || (adapterType === "claude_local" && savedKeys.storedLogin.data))
+          ? "subscription"
+          : savedKeys.options.length || adapterType === "opencode_local"
+            ? "api"
+            : "subscription"
+      );
   const onboardingAnalytics = useOnboardingAnalytics({
     open: effectiveOnboardingOpen,
     step,
@@ -769,11 +825,21 @@ function OnboardingWizardInner({
    * another copy of the same credential.
    */
   const apiKeySecretRef = useRef<{ key: string; companyId: string; envKey: string; grantId?: string; binding?: Awaited<ReturnType<typeof storeProviderApiKey>>["binding"]; aiConnection?: AiConnectionBinding } | null>(null);
+  const inlineGatewayRef = useRef<{ companyId: string; adapterType: string; signature: string; binding: Exclude<AiConnectionBinding, { mode: "responsible_user" }>; model: string } | null>(null);
   const managedSubscriptionRef = useRef<{ companyId: string; binding: AiConnectionBinding; grantId?: string; sessionId?: string } | null>(null);
   const defaultSelectionsRef = useRef(new Map<string, { pending: Promise<unknown>; queued: number; revision: number; grantId?: string | null }>());
   const managedProvider = aiProviderForAdapter(adapterType);
-  const managedSubscriptionProvider = managedProvider === "anthropic" || managedProvider === "openai" || managedProvider === "xai" || (managedProvider === "google" && adapterType === "antigravity_runtime") ? managedProvider : undefined;
+  const managedSubscriptionProvider =
+    managedProvider === "anthropic" ||
+    managedProvider === "openai" ||
+    managedProvider === "xai" ||
+    managedProvider === "google"
+      ? managedProvider
+      : undefined;
   function managedBindingForStep(): AiConnectionBinding | undefined {
+    if (credentialMode === "api" && inlineGatewayRef.current?.companyId === createdCompanyId && inlineGatewayRef.current.adapterType === adapterType) {
+      return inlineGatewayRef.current.binding;
+    }
     if (credentialMode === "api" && gatewayConnection?.companyId === createdCompanyId && gatewayConnection.adapterType === adapterType) return gatewayConnection.binding;
     const restoredBinding = restoredSetup?.companyId === createdCompanyId
       && agentHarnessType(restoredSetup.adapterType, restoredSetup.adapterConfig) === agentHarnessType(adapterType, {})
@@ -796,7 +862,13 @@ function OnboardingWizardInner({
   );
   const connectionModels = connectionModelState.connectionModels;
   const hasGatewaySelection = credentialMode === "api" && gatewayConnection?.companyId === createdCompanyId && gatewayConnection.adapterType === adapterType;
-  const connectionSelection = JSON.stringify([createdCompanyId, adapterType, runner, model, command, args, url, credentialMode, apiKey, selectedSavedKey, gatewayConnection]);
+  const inlineRelaySignature = customSourceKind
+    ? JSON.stringify([customSourceKind, normalizeRelayBaseUrl(relayBaseUrl, relayProtocol), relayProtocol, relayAuth, relayModel.trim(), apiKey.trim()])
+    : "";
+  const inlineRelayReady = !customSourceKind || Boolean(
+    relayBaseUrl.trim() && relayModel.trim() && (relayAuth === "none" || apiKey.trim()),
+  );
+  const connectionSelection = JSON.stringify([createdCompanyId, adapterType, runner, model, command, args, url, credentialMode, apiKey, selectedSavedKey, gatewayConnection, inlineRelaySignature]);
   const connectedSelectionRef = useRef<{ agentId: string; selection: string; defaultRevision: number } | null>(null);
   function rememberConnectedSelection(agentId: string) {
     connectedSelectionRef.current = { agentId, selection: connectionSelection,
@@ -807,9 +879,11 @@ function OnboardingWizardInner({
   }
   const gatewayLookupFailed = hasGatewaySelection && !connectionModelState.refreshing
     && Boolean(connectionModelState.error || (!connectionModels && !connectionModelState.loading));
-  const connectionModelReady = (!hasGatewaySelection && !connectionModels) || Boolean(connectionModels
-    && (!hasGatewaySelection || (!connectionModelState.error && !connectionModelState.refreshing))
-    && model.trim() && (connectionModels.models.length === 0 || connectionModels.models.some(entry => entry.id === model.trim())));
+  const connectionModelReady = customSourceKind
+    ? inlineRelayReady
+    : (!hasGatewaySelection && !connectionModels) || Boolean(connectionModels
+        && (!hasGatewaySelection || (!connectionModelState.error && !connectionModelState.refreshing))
+        && model.trim() && (connectionModels.models.length === 0 || connectionModels.models.some(entry => entry.id === model.trim())));
   createdCompanyIdRef.current = createdCompanyId;
 
   // The step the request wants, mirrored for the same reason. `initialStep` is
@@ -1343,10 +1417,46 @@ function OnboardingWizardInner({
       .map((a) => ({ ...getAdapterDisplay(a.type), type: a.type }));
 
     return {
-      recommendedAdapters: all.filter((a) => a.recommended),
+      recommendedAdapters: all
+        .filter((a) => a.recommended)
+        .sort(
+          (a, b) =>
+            (ONBOARDING_TILE_ORDER[a.type] ?? 99) -
+            (ONBOARDING_TILE_ORDER[b.type] ?? 99),
+        ),
       moreAdapters: all.filter((a) => !a.recommended),
     };
   }, [disabledTypes]);
+
+  const canUseCustomRelaySources =
+    !disabledTypes.has("opencode_local") ||
+    !disabledTypes.has("claude_local") ||
+    !disabledTypes.has("codex_local");
+
+  const onboardingSources = useMemo(() => {
+    const tiles: Array<{
+      id: string;
+      label: string;
+      icon: ReactNode;
+      credentialMode?: "subscription" | "api" | "advanced" | null;
+    }> = [];
+    if (canUseCustomRelaySources) {
+      tiles.push({
+        id: "relay",
+        label: t("onboarding.relayTileTitle"),
+        icon: <RelayApiMark />,
+        credentialMode: "advanced",
+      });
+    }
+    tiles.push(
+      ...recommendedAdapters.map((opt) => ({
+        id: opt.type,
+        label: CONNECT_SOURCE_NAMES[opt.type] ?? opt.label,
+        icon: <ModelSourceMark type={opt.type} Fallback={opt.icon} />,
+      })),
+    );
+    return tiles;
+  }, [recommendedAdapters, canUseCustomRelaySources, t]);
 
   /**
    * A source chosen from the visible row. Read off the row rather than off
@@ -1354,7 +1464,9 @@ function OnboardingWizardInner({
    * no longer offers — a selection the customer cannot see.
    */
   const sourceSelected =
-    sourcePicked && recommendedAdapters.some((opt) => opt.type === adapterType);
+    sourcePicked &&
+    (customSourceKind !== null ||
+      recommendedAdapters.some((opt) => opt.type === adapterType));
 
   const hasSavedSubscription = Boolean(savedSubscription || savedKeys.storedLogin.data ||
     (credentialMode !== "api" && managedBindingForStep()));
@@ -1362,6 +1474,7 @@ function OnboardingWizardInner({
   const connectStepHasNoSandbox =
     credentialMode !== "api" && !canShowAdapterLogin && !authSignalUndecided;
   const browserSignInUnavailable = connectStepHasNoSandbox && !hasSavedSubscription &&
+    adapterType !== "gemini_local" &&
     localLogin.status !== "ready" && !(canUseLocalLogin && managedProvider);
 
   /**
@@ -1572,7 +1685,7 @@ function OnboardingWizardInner({
     if (!effectiveOnboardingOpen || step !== 4 || connectPhase !== "ready" ||
         !connectStepReady || connectStepNeedsLogin || connectCredentialStored ||
         credentialMode !== "subscription" ||
-        (adapterType !== "claude_local" && adapterType !== "codex_local") ||
+        (adapterType !== "claude_local" && adapterType !== "codex_local" && adapterType !== "gemini_local") ||
         (!hasSavedSubscription && localLogin.status !== "ready") ||
         loading || autoConnectStartedRef.current) return;
     autoConnectStartedRef.current = true;
@@ -1642,6 +1755,8 @@ function OnboardingWizardInner({
       // and settles into its default instead of snapping to it. The tiles take
       // the slower duration while `settling`, so the fade lasts the journey.
       setSourcePicked(false);
+      setCustomSourceKind(null);
+      inlineGatewayRef.current = null;
       const t = setTimeout(() => setConnectPhase("idle"), beatDelay(SOURCE_COLLAPSE_MS));
       return () => clearTimeout(t);
     }
@@ -1656,7 +1771,10 @@ function OnboardingWizardInner({
    * rather than offering — see `FooterNav`, where the label cross-fades over an
    * easing width so those changes read as one control rather than four.
    */
-  const connectSourceLabel = CONNECT_SOURCE_NAMES[adapterType] ?? adapterType;
+  const connectSourceLabel =
+    customSourceKind === "relay"
+      ? t("onboarding.relayTileTitle")
+      : (CONNECT_SOURCE_NAMES[adapterType] ?? adapterType);
   const localLoginPrimary = useLocalLoginPrimaryAction({
     enabled:
       sourcePicked &&
@@ -1691,7 +1809,9 @@ function OnboardingWizardInner({
     connectDisabled:
       !connectStepReady ||
       connectStepLoggingIn ||
-      (credentialMode === "api" && !apiKey.trim() && !selectedApiKey && !restoredApiCredential && !managedBindingForStep()),
+      (customSourceKind
+        ? !inlineRelayReady
+        : credentialMode === "api" && !apiKey.trim() && !selectedApiKey && !restoredApiCredential && !managedBindingForStep()),
   });
 
   function unwindConnectStep() {
@@ -2169,15 +2289,18 @@ function OnboardingWizardInner({
       ...(adapterType === "pi_local" ? { adapterSchemaValues: savedConfig } : {}),
       resolvedRunner: setupRunner ?? resolvedRunner,
       model:
-        adapterType === "gemini_local"
-          ? model || DEFAULT_GEMINI_LOCAL_MODEL
-          : adapterType === "kimi_local"
-            ? model || DEFAULT_KIMI_LOCAL_MODEL
-          : adapterType === "cursor"
-            ? model || DEFAULT_CURSOR_LOCAL_MODEL
-            : adapterType === "opencode_local"
-              ? model || DEFAULT_OPENCODE_LOCAL_MODEL
-              : model,
+        inlineGatewayRef.current?.companyId === createdCompanyId &&
+        inlineGatewayRef.current.adapterType === adapterType
+          ? inlineGatewayRef.current.model
+          : adapterType === "gemini_local"
+            ? model || DEFAULT_GEMINI_LOCAL_MODEL
+            : adapterType === "kimi_local"
+              ? model || DEFAULT_KIMI_LOCAL_MODEL
+              : adapterType === "cursor"
+                ? model || DEFAULT_CURSOR_LOCAL_MODEL
+                : adapterType === "opencode_local"
+                  ? model || DEFAULT_OPENCODE_LOCAL_MODEL
+                  : model,
       command,
       args,
       url,
@@ -2521,7 +2644,88 @@ function OnboardingWizardInner({
     setError(null);
     let qualifiedDiscovery: { adapters: AdapterInfo[]; environmentId: string | null } | undefined;
     try {
-      if (adapterType === "opencode_local") {
+      if (customSourceKind) {
+        const trimmedUrl = normalizeRelayBaseUrl(relayBaseUrl, relayProtocol);
+        const trimmedModel = relayModel.trim();
+        const trimmedKey = apiKey.trim();
+        if (trimmedUrl !== relayBaseUrl.trim()) {
+          setRelayBaseUrl(trimmedUrl);
+        }
+        if (!trimmedUrl) {
+          setError("Enter the provider Base URL.");
+          return;
+        }
+        if (!trimmedModel) {
+          setError("Enter a model ID to use with this connection.");
+          return;
+        }
+        if (relayAuth !== "none" && !trimmedKey) {
+          setError("Enter an API key or switch Authentication to No authentication.");
+          return;
+        }
+        const routing: AiProviderRouting = aiProviderRoutingSchema.parse({
+          kind: "gateway",
+          protocol: relayProtocol,
+          baseUrl: trimmedUrl,
+          auth: relayAuth,
+          models: [{ id: trimmedModel }],
+        });
+        const resolvedGatewayModel = aiRoutingModel(routing, adapterType, trimmedModel);
+        if (
+          inlineGatewayRef.current?.companyId !== createdCompanyId ||
+          inlineGatewayRef.current.adapterType !== adapterType ||
+          inlineGatewayRef.current.signature !== inlineRelaySignature
+        ) {
+          const nativeGatewayProvider = relayProtocol === "messages" ? "anthropic" : "openai";
+          const hostnameLabel = (() => {
+            try {
+              return new URL(trimmedUrl).hostname;
+            } catch {
+              return "Yunyi";
+            }
+          })();
+          const connectionName = `Yunyi (${hostnameLabel})`;
+          const created = await aiConnectionsApi.create(
+            createdCompanyId,
+            createAiConnectionSchema.parse({
+              provider: nativeGatewayProvider,
+              method: "api_key",
+              name: connectionName,
+              ownership: "personal",
+              allAgents: true,
+              agentIds: [],
+              routing,
+              ...(relayAuth !== "none" ? { apiKey: trimmedKey } : {}),
+            }),
+          );
+          if (!isCurrent()) return;
+          const binding: Exclude<AiConnectionBinding, { mode: "responsible_user" }> = {
+            provider: nativeGatewayProvider,
+            method: "api_key",
+            mode: "delegated",
+            connectionId: created.connectionId,
+            grantId: created.grantId,
+          };
+          inlineGatewayRef.current = {
+            companyId: createdCompanyId,
+            adapterType,
+            signature: inlineRelaySignature,
+            binding,
+            model: resolvedGatewayModel,
+          };
+          setGatewayConnection({ companyId: createdCompanyId, adapterType, binding });
+          setModel(resolvedGatewayModel);
+          void queryClient.invalidateQueries({ queryKey: ["ai-connections", createdCompanyId] });
+        }
+      }
+
+      const usingGatewayForStep =
+        hasGatewaySelection ||
+        Boolean(
+          inlineGatewayRef.current?.companyId === createdCompanyId &&
+            inlineGatewayRef.current.adapterType === adapterType,
+        );
+      if (adapterType === "opencode_local" && !usingGatewayForStep) {
         const selectedModelId = model.trim();
         if (!isValidOpenCodeModelId(selectedModelId)) {
           setError(
@@ -2572,7 +2776,7 @@ function OnboardingWizardInner({
       // hire describe it the same way — as a reference. A failure here stops the
       // hire rather than falling through to a configuration with no credential.
       let apiKeyStored = false;
-      if (credentialMode === "api" && !selectedApiKey && apiKey.trim()) {
+      if (!customSourceKind && credentialMode === "api" && !selectedApiKey && apiKey.trim()) {
         apiKeyStored = await storeApiKeyUserSecret(createdCompanyId, isCurrent);
         if (!apiKeyStored || !isCurrent()) return;
       }
@@ -2983,6 +3187,9 @@ function OnboardingWizardInner({
                   : "w-full max-w-md px-8 py-12",
               )}
             >
+              <div className="mb-6 flex justify-center">
+                <PaperclipLockup className="h-6" />
+              </div>
               {/* Full-length progress bar (brand .wsteps/.wstep) — segment N
                   filled once step ≥ N. Completed segments jump back.
                   Hidden for a run that entered on the agent arc: the arc strip
@@ -3086,12 +3293,12 @@ function OnboardingWizardInner({
                       title={
                         <motion.span key={step} {...titleSwapMotion} className="inline-block">
                           {step === 1
-                            ? "What is the name of your organization?"
+                            ? t("onboarding.nameYourCompany")
                             : step === 3
-                              ? "Create your first agent"
+                              ? t("onboarding.createFirstAgent")
                               : step === 4
-                                ? "Connect a model"
-                                : "Let's get started..."}
+                                ? t("onboarding.connectTitle")
+                                : t("onboarding.launchTitle")}
                         </motion.span>
                       }
                     />
@@ -3113,8 +3320,8 @@ function OnboardingWizardInner({
                       <p className="pt-2 text-base leading-relaxed text-muted-foreground">
                         <motion.span key={step} {...titleSwapMotion} className="inline-block">
                           {step === 4
-                            ? "Paperclip works with your subscription or API keys."
-                            : `${agentName.trim() || "Your first agent"} is ready to work!`}
+                            ? t("onboarding.connectSubtitle")
+                            : `${agentName.trim() || t("common.agent")} · ${t("onboarding.launchTitle")}`}
                         </motion.span>
                       </p>
                     </motion.div>
@@ -3140,11 +3347,11 @@ function OnboardingWizardInner({
               {step === 1 && (
                 <motion.div key="step-1" {...stepContentMotion} exit={stepHandoff ? stepContentMotion.exit : undefined} className="mx-auto flex w-full flex-col gap-9">
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="onboarding-company-name">Name</Label>
+                    <Label htmlFor="onboarding-company-name">{t("common.name")}</Label>
                     <Input
                       id="onboarding-company-name"
                       className="h-(--sz-44px) rounded-lg border-transparent bg-muted shadow-none dark:bg-muted"
-                      placeholder="e.g. Northwind Labs"
+                      placeholder={t("onboarding.companyNamePlaceholder")}
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       onKeyDown={(e) => {
@@ -3168,7 +3375,7 @@ function OnboardingWizardInner({
               {step === 3 && (
                 <motion.div key="step-3" {...stepContentMotion} exit={stepHandoff ? stepContentMotion.exit : undefined} className="mx-auto flex w-full flex-col gap-9">
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="onboarding-agent-name">Agent name</Label>
+                    <Label htmlFor="onboarding-agent-name">{t("onboarding.agentNameLabel")}</Label>
                     {/*
                       Filled, not outlined, and the column's full width — the
                       same field the naming step before the hand-off draws.
@@ -3240,16 +3447,14 @@ function OnboardingWizardInner({
                   <div>
                     <ModelSourceTiles
                       label="Model source"
-                      sources={recommendedAdapters.map((opt) => ({
-                        id: opt.type,
-                        label: CONNECT_SOURCE_NAMES[opt.type] ?? opt.label,
-                        icon: <ModelSourceMark type={opt.type} Fallback={opt.icon} />,
-                      }))}
+                      sources={onboardingSources}
                       mode={credentialMode}
                       selectedId={
-                        sourcePicked &&
-                        recommendedAdapters.some((opt) => opt.type === adapterType)
-                          ? adapterType
+                        sourcePicked
+                          ? customSourceKind ??
+                            (recommendedAdapters.some((opt) => opt.type === adapterType)
+                              ? adapterType
+                              : null)
                           : null
                       }
                       collapsed={connectCollapsed}
@@ -3257,7 +3462,31 @@ function OnboardingWizardInner({
                       onSelect={(id) => {
                         if (connectPhase !== "idle") return;
                         autoConnectStartedRef.current = false;
+                        inlineGatewayRef.current = null;
+                        setGatewayConnection(undefined);
+                        setError(null);
                         setSourcePicked(true);
+                        if (id === "relay") {
+                          const defaultProtocol: "chat" | "messages" | "responses" =
+                            !disabledTypes.has("opencode_local")
+                              ? "chat"
+                              : !disabledTypes.has("claude_local")
+                                ? "messages"
+                                : "responses";
+                          const nextAdapter = adapterForRelayProtocol(defaultProtocol);
+                          setCustomSourceKind("relay");
+                          setRelayProtocol(defaultProtocol);
+                          setRelayAuth("bearer");
+                          setRelayBaseUrl(DEFAULT_RELAY_BASE_URL);
+                          setRelayModel("");
+                          setApiKey("");
+                          setAdapterType(nextAdapter);
+                          setRunner("auto");
+                          setModel("");
+                          setConnectPhase("collapsing");
+                          return;
+                        }
+                        setCustomSourceKind(null);
                         setAdapterType(id);
                         if (id !== adapterType) setRunner("auto");
                         // Older drafts may already pair OpenAI with the Claude
@@ -3348,6 +3577,123 @@ function OnboardingWizardInner({
                         <Loader2 className="size-4 animate-spin" />
                         {connectProgress}
                       </p>
+                    ) : customSourceKind ? (
+                      <OnboardingLoginCard
+                        instruction={t("connections.customRelayDesc")}
+                      >
+                        <div className="space-y-3">
+                          <label className="block space-y-1.5 text-xs text-muted-foreground">
+                            <span>{t("connections.apiFormat")}</span>
+                            <Select
+                              value={relayProtocol}
+                              onValueChange={(value) => {
+                                const nextProtocol = value as "chat" | "messages" | "responses";
+                                inlineGatewayRef.current = null;
+                                setGatewayConnection(undefined);
+                                setRelayProtocol(nextProtocol);
+                                setAdapterType(adapterForRelayProtocol(nextProtocol));
+                                if (nextProtocol !== "messages" && relayAuth === "api_key") {
+                                  setRelayAuth("bearer");
+                                }
+                              }}
+                              disabled={loading || adapterEnvLoading}
+                            >
+                              <SelectTrigger className="w-full bg-background text-foreground">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {!disabledTypes.has("opencode_local") && (
+                                  <SelectItem value="chat">OpenAI Chat Completions (/v1 · OpenCode)</SelectItem>
+                                )}
+                                {!disabledTypes.has("claude_local") && (
+                                  <SelectItem value="messages">Anthropic Messages (Claude Code)</SelectItem>
+                                )}
+                                {!disabledTypes.has("codex_local") && (
+                                  <SelectItem value="responses">OpenAI Responses (Codex)</SelectItem>
+                                )}
+                              </SelectContent>
+                            </Select>
+                          </label>
+                          <label className="block space-y-1.5 text-xs text-muted-foreground">
+                            <span>{t("connections.endpointUrl")}</span>
+                            <Input
+                              className="bg-background font-mono text-xs text-foreground"
+                              placeholder={DEFAULT_RELAY_BASE_URL}
+                              value={relayBaseUrl}
+                              onChange={(e) => {
+                                inlineGatewayRef.current = null;
+                                setGatewayConnection(undefined);
+                                setRelayBaseUrl(e.target.value);
+                              }}
+                              disabled={loading || adapterEnvLoading}
+                            />
+                          </label>
+                          {customSourceKind === "relay" && (
+                            <label className="block space-y-1.5 text-xs text-muted-foreground">
+                              <span>Authentication</span>
+                              <Select
+                                value={relayAuth}
+                                onValueChange={(value) => {
+                                  inlineGatewayRef.current = null;
+                                  setGatewayConnection(undefined);
+                                  setRelayAuth(value as "bearer" | "api_key" | "none");
+                                }}
+                                disabled={loading || adapterEnvLoading}
+                              >
+                                <SelectTrigger className="w-full bg-background text-foreground">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="bearer">Bearer token (Authorization header)</SelectItem>
+                                  {relayProtocol === "messages" && (
+                                    <SelectItem value="api_key">Anthropic API key (x-api-key)</SelectItem>
+                                  )}
+                                  <SelectItem value="none">No authentication</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </label>
+                          )}
+                          {relayAuth !== "none" && (
+                            <OnboardingCardField
+                              label="API key"
+                              placeholder="sk-..."
+                              masked
+                              autoFocus
+                              value={apiKey}
+                              onChange={(value) => {
+                                inlineGatewayRef.current = null;
+                                setGatewayConnection(undefined);
+                                setApiKey(value);
+                              }}
+                              onSubmit={() => handleConnectStepPrimary()}
+                            />
+                          )}
+                          <label className="block space-y-1.5 text-xs text-muted-foreground">
+                            <span>{t("connections.modelId")}</span>
+                            <Input
+                              className="bg-background font-mono text-xs text-foreground"
+                              placeholder={
+                                relayProtocol === "messages"
+                                  ? "claude-sonnet-4-6"
+                                  : "gpt-4o / claude-sonnet-4-6 / deepseek-chat"
+                              }
+                              value={relayModel}
+                              onChange={(e) => {
+                                inlineGatewayRef.current = null;
+                                setGatewayConnection(undefined);
+                                setRelayModel(e.target.value);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                  e.preventDefault();
+                                  handleConnectStepPrimary();
+                                }
+                              }}
+                              disabled={loading || adapterEnvLoading}
+                            />
+                          </label>
+                        </div>
+                      </OnboardingLoginCard>
                     ) : credentialMode === "api" ? (
                       <OnboardingLoginCard
                         instruction={hasGatewaySelection || connectionModels ? "Choose a model for your saved connection" : savedKeys.options.length ? "Choose a saved API key or enter a new one" : `Provide your ${
@@ -3506,11 +3852,21 @@ function OnboardingWizardInner({
                           {...localLoginPrimary.instructionsProps}
                           login={{ ...localLogin, retry: () => { autoConnectStartedRef.current = false; setError(null); localLogin.retry(); } }}
                         />
+                      ) : adapterType === "gemini_local" ? (
+                        <OnboardingLoginCard instruction="Use your local Gemini CLI login">
+                          <p className="text-xs text-muted-foreground leading-relaxed">
+                            Click <span className="font-medium text-foreground">Connect</span> to verify your local{" "}
+                            <span className="font-mono">gemini</span> CLI session (run{" "}
+                            <span className="font-mono">gemini auth</span> in your terminal if not signed in yet), or go back and switch to{" "}
+                            <span className="font-medium text-foreground">API key</span> to paste a{" "}
+                            <span className="font-mono">GEMINI_API_KEY</span>.
+                          </p>
+                        </OnboardingLoginCard>
                       ) : browserSignInUnavailable ? <p role="status" className="text-xs text-muted-foreground">This environment does not support browser sign-in. Go back to use an API key or choose another model.</p> : null
                     ) : null}
                   </motion.div>
 
-                  {sourceSelected && connectCardLive && connectCardMounted && !connectProgress && credentialMode === "api" && createdCompanyId && (adapterType === "codex_local" || adapterType === "claude_local") && (
+                  {sourceSelected && !customSourceKind && connectCardLive && connectCardMounted && !connectProgress && credentialMode === "api" && createdCompanyId && (adapterType === "codex_local" || adapterType === "claude_local" || adapterType === "opencode_local") && (
                     <details className="space-y-3">
                       <summary className="cursor-pointer text-sm text-muted-foreground">Advanced</summary>
                       <OnboardingGatewaySetup

@@ -11,16 +11,11 @@ import {
   taskStatusVarDefault,
 } from "../lib/status-colors";
 import { StatusGlyph } from "./StatusGlyph";
+import { useTranslation } from "../i18n";
 
 /** Inline `--sc` local var pointing a status helper at a base-hue CSS var. */
 function scStyle(cssVar: string): CSSProperties {
   return { "--sc": `var(${cssVar})` } as CSSProperties;
-}
-
-/** "in_review" → "In review" (sentence case). */
-function sentenceCaseStatus(status: string): string {
-  const s = status.replace(/_/g, " ");
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /**
@@ -29,6 +24,9 @@ function sentenceCaseStatus(status: string): string {
 // design-allow(pill-pattern): DECISION-SHEET.md C8 - status badges keep the bespoke WCAG-tuned
 // .status-chip color-mix mechanic and do not wrap the Badge primitive.
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
+  const { t } = useTranslation();
+  const normalized = status.replace(/-/g, "_");
+  const translated = t(`status.${normalized}`, { defaultValue: status.replace(/[_-]/g, " ") });
   return (
     <span
       className={cn(
@@ -37,7 +35,7 @@ export function StatusBadge({ status, label, className }: { status: string; labe
         className
       )}
     >
-      {label ?? status.replace(/[_-]/g, " ")}
+      {label ?? translated}
     </span>
   );
 }
@@ -48,14 +46,16 @@ export function StatusBadge({ status, label, className }: { status: string; labe
  * renders as "idle" (alias for dead code).
  */
 export function AgentStatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation();
   const cssVar = agentStatusVar[status] ?? agentStatusVarDefault;
-  const label = status === "active" ? "idle" : status;
+  const normalized = status === "active" ? "idle" : status;
+  const translated = t(`status.${normalized}`, { defaultValue: normalized.replace(/_/g, " ") });
   return (
     <span
       className="status-chip inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium leading-none whitespace-nowrap shrink-0"
       style={scStyle(cssVar)}
     >
-      {label.replace(/_/g, " ")}
+      {translated}
     </span>
   );
 }
@@ -86,6 +86,7 @@ export function AgentStatusCapsule({ status }: { status: string }) {
  * unaffected.
  */
 export function IssueStatusBadge(props: TaskStatusPresentationInput) {
+  useTranslation();
   const { glyphStatus, label, ariaLabel } = resolveTaskStatusPresentation(props);
   const cssVar = taskStatusVar[glyphStatus] ?? taskStatusVarDefault;
   return (
@@ -98,7 +99,7 @@ export function IssueStatusBadge(props: TaskStatusPresentationInput) {
       title={ariaLabel === label ? undefined : ariaLabel}
     >
       <StatusGlyph status={glyphStatus} size="sm" />
-      {sentenceCaseStatus(label.toLowerCase())}
+      {label}
     </span>
   );
 }

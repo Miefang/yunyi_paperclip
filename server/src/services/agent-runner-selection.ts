@@ -19,6 +19,38 @@ import { usesManagedCloudSandboxImage } from "./sandbox-snapshot-qualification.j
 import { environmentCustomImageTemplateMatchesBaseConfig } from "./environment-custom-image-runtime.js";
 import type { ExecutionPolicy } from "./execution-allowlist.js";
 import { pluginEnvironmentRunnerTaskDriver } from "./plugin-runner-ai-connection.js";
+import { resolvePaperclipRunnerBinary } from "./native-runtime/native-codex-runner.js";
+
+export function isLocalPaperclipRunnerBinaryAvailable(): boolean {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") return true;
+  try {
+    resolvePaperclipRunnerBinary();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function downgradePaperclipRunnerToLegacy(
+  adapterConfig: Record<string, unknown>,
+): { adapterType: string; adapterConfig: Record<string, unknown> } | null {
+  const harness = agentHarnessType("paperclip_runner", adapterConfig);
+  if (!["opencode_local", "claude_local", "codex_local", "grok_local", "pi_local"].includes(harness)) {
+    return null;
+  }
+  const sanitizedConfig: Record<string, unknown> = { ...adapterConfig };
+  delete sanitizedConfig.lifecycleMode;
+  delete sanitizedConfig.idleTimeoutMs;
+  try {
+    return resolveAgentRunner({
+      adapterType: "paperclip_runner",
+      adapterConfig: sanitizedConfig,
+      runner: "legacy",
+    });
+  } catch {
+    return null;
+  }
+}
 
 export type RunnerTarget = {
   driver: string; platform?: string; architecture?: string; libc?: "glibc" | "musl" | "unknown"; glibcVersion?: string;
@@ -69,6 +101,9 @@ export function agentRunnerAvailability(harness: string, target: RunnerTarget = 
     return runnerAdaptersAvailable(harness, target.driver, disabledTypes)
       ? { supportedRunners: target.runnerTasks ? ["paperclip"] : ["paperclip", "legacy"], defaultRunner: "paperclip" }
       : { supportedRunners: ["legacy"], defaultRunner: "legacy" };
+  }
+  if (target.driver === "local" && !isLocalPaperclipRunnerBinaryAvailable()) {
+    return { supportedRunners: ["legacy"], defaultRunner: "legacy" };
   }
   const supported = runnerAdaptersAvailable(harness, target.driver, disabledTypes)
     && (target.driver !== "sandbox" || Boolean(target.platform && target.architecture

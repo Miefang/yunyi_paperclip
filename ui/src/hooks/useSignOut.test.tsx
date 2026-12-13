@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { isAccountScopedQueryKey, useSignOut } from "./useSignOut";
 import { bindAccount } from "@/lib/account-scope";
 import { QUERY_CACHE_PREFIX, startPersistedQueryCache } from "@/lib/persisted-query-cache";
+import { ToastProvider, useToastState } from "@/context/ToastContext";
 
 const mockAuthApi = vi.hoisted(() => ({ signOut: vi.fn() }));
 const mockNavigateTopLevel = vi.hoisted(() => vi.fn());
@@ -306,6 +307,44 @@ describe("useSignOut", () => {
       companies: [{ id: "company-a", name: "Account A Co" }],
       unauthorized: false,
     });
+
+    flushSync(() => root.unmount());
+  });
+
+  it("shows a warning toast and skips authApi.signOut in local_trusted mode", async () => {
+    queryClient.setQueryData(queryKeys.health, { status: "ok", deploymentMode: "local_trusted" });
+    queryClient.setQueryData(queryKeys.auth.session, { user: { id: "local-board" } });
+    const onSignedOut = vi.fn();
+    let capturedToasts: ReturnType<typeof useToastState> = [];
+    function ToastObserver() {
+      capturedToasts = useToastState();
+      return null;
+    }
+
+    const root = createRoot(container);
+    flushSync(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ToastProvider>
+            <Harness onSignedOut={onSignedOut} />
+            <ToastObserver />
+          </ToastProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+    await act(async () => {
+      const outcome = await captured!.mutateAsync();
+      expect(outcome).toBe("local_trusted");
+    });
+
+    expect(mockAuthApi.signOut).not.toHaveBeenCalled();
+    expect(mockResetAnalytics).not.toHaveBeenCalled();
+    expect(onSignedOut).toHaveBeenCalledOnce();
+    expect(queryClient.getQueryData(queryKeys.auth.session)).toEqual({ user: { id: "local-board" } });
+    expect(capturedToasts).toHaveLength(1);
+    expect(capturedToasts[0]?.tone).toBe("warn");
+    expect(capturedToasts[0]?.title).toBe("Sign out unavailable in local mode");
 
     flushSync(() => root.unmount());
   });

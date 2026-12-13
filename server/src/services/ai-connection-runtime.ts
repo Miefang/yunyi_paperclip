@@ -188,9 +188,12 @@ done`,
       );
     return;
   }
+  const userHome = path.resolve(os.homedir());
   let directory =
     typeof config.cwd === "string" ? path.resolve(config.cwd) : process.cwd();
   for (;;) {
+    // Never treat the operator's global home (~/.codex, ~/.claude) as a project directory.
+    if (directory === userHome) break;
     for (const relative of files) {
       try {
         const content = await readFile(path.join(directory, relative), "utf8");
@@ -246,7 +249,9 @@ export async function prepareManagedAiRuntime(
       );
   }
   const harness = aiRoutingHarness(input.adapterType, input.config.provider, input.config.acpxAgent);
-  await assertManagedAiProjectAuth(input.config, harness === "claude_local" ? "anthropic" : harness === "codex_local" ? "openai" : input.binding.provider);
+  if (harness === "claude_local" || harness === "codex_local") {
+    await assertManagedAiProjectAuth(input.config, harness === "claude_local" ? "anthropic" : "openai");
+  }
   const service = aiConnectionService(db);
   let selection = await service.select({
     ...input,

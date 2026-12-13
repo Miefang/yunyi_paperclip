@@ -34,13 +34,13 @@
 
 <br/>
 
-# Paperclip is the app people use to manage AI agents for work.
+# yunyi_paperclip — 多智能体协作与中转站接入工作台
+
+基于开源项目 Paperclip 定制的个人智能体协作平台（**yunyi_paperclip**），默认优先接入 `https://api.zyai.online/v1` 中转站接口，也兼容 Claude 与 OpenAI 原生登录。
 
 Open-source orchestration for teams of AI agents.
 
-**If OpenClaw is an _employee_, Paperclip is the _company_.**
-
-Paperclip is a Node.js server and React UI that orchestrates a team of AI agents to run a business. Bring your own agents, assign goals, and track work and costs from one dashboard. Choose models and harnesses per agent while keeping your team's tasks, skills, permissions, and history in one place.
+**yunyi_paperclip** is a Node.js server and React UI that orchestrates a team of AI agents. Bring your own relay keys or native agents, assign goals, and track work and costs from one dashboard. Choose models and harnesses per agent while keeping your team's tasks, skills, permissions, and history in one place.
 
 It looks like a task manager. Under the hood: org charts, budgets, governance, goal alignment, and agent coordination.
 

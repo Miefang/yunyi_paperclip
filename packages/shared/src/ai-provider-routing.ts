@@ -54,22 +54,30 @@ export const aiProviderRoutingSchema = z
     if (route.kind === "gateway" || route.kind === "local") {
       try {
         const url = new URL(route.baseUrl ?? "");
-        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
-          url.hostname,
-        );
+        const hostname = url.hostname.toLowerCase();
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+        const privateLan =
+          loopback ||
+          hostname.endsWith(".local") ||
+          hostname.endsWith(".lan") ||
+          hostname.endsWith(".internal") ||
+          /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+          /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+          /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname);
         if (
           url.username ||
           url.password ||
           url.search ||
           url.hash ||
-          (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
+          (url.protocol !== "https:" &&
+            !(url.protocol === "http:" && (route.kind === "gateway" ? privateLan : loopback)))
         )
           throw new Error();
         if (route.kind === "local" && !loopback)
           invalid("A local endpoint must use localhost or a loopback address.");
       } catch {
         invalid(
-          "Enter an HTTPS base URL without credentials, query parameters, or a fragment. Local endpoints may use HTTP.",
+          "Enter an HTTPS base URL (or HTTP for localhost / private LAN relays) without credentials, query parameters, or a fragment.",
         );
       }
     }
@@ -155,11 +163,13 @@ export function aiProviderSetupPreset(source: string | null): {
   switch (source) {
     case "responses-api": return { provider: "gateway", protocol: "responses", label: "Responses API" };
     case "messages-api": return { provider: "gateway", protocol: "messages", label: "Messages API" };
-    case "chat-completions-api": return { provider: "gateway", protocol: "chat", label: "Chat Completions API" };
+    case "chat-completions-api":
+    case "relay":
+      return { provider: "gateway", protocol: "chat", label: "Custom Relay API" };
     case "antigravity":
     case "google":
     case "google-ai":
-      return { provider: "google", label: "Antigravity" };
+      return { provider: "google", label: "Google Gemini" };
     case "openrouter": case "bedrock": case "gateway": case "local": return { provider: source };
     default: return undefined;
   }

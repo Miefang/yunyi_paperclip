@@ -52,8 +52,10 @@ export type AdapterLoginChrome = "panel" | "onboarding";
 export const CONNECT_SOURCE_NAMES: Record<string, string> = {
   claude_local: "Claude",
   codex_local: "OpenAI",
+  gemini_local: "Gemini",
   grok_local: "Grok",
-  antigravity_runtime: "Antigravity",
+  opencode_local: "OpenCode",
+  antigravity_runtime: "Google Gemini",
 };
 
 /** The provider name for a source, falling back to the type when unlisted. */
@@ -540,7 +542,11 @@ export function resolveLocalLoginPrimaryAction({
   submitting?: boolean;
 }): LocalLoginPrimaryAction {
   if (!login || login.status === "ready") return null;
-  const browserLogin = adapterType === "claude_local" || adapterType === "codex_local" || adapterType === "antigravity_runtime";
+  const browserLogin =
+    adapterType === "claude_local" ||
+    adapterType === "codex_local" ||
+    adapterType === "gemini_local" ||
+    adapterType === "antigravity_runtime";
   if (login.preparing) {
     return { kind: "preparing", label: "Preparing sign-in…", icon: "spinner", disabled: true };
   }
@@ -640,10 +646,23 @@ export function LocalProviderLoginInstructions({ adapterType, login, hostedRedir
     onSubmittingChange?.(submitting || codeSubmitted);
   }, [submitting, codeSubmitted, onSubmittingChange]);
   useEffect(() => () => onSubmittingChange?.(false), [onSubmittingChange]);
-  const provider = adapterType === "antigravity_runtime" ? "Antigravity" : adapterType === "claude_local" ? "Claude Code" : adapterType === "grok_local" ? "Grok CLI" : "Codex CLI";
-  const isolated = login?.isolated ?? (adapterType === "codex_local" || adapterType === "grok_local");
+  const provider =
+    adapterType === "antigravity_runtime"
+      ? "Antigravity"
+      : adapterType === "gemini_local"
+        ? "Gemini CLI"
+        : adapterType === "claude_local"
+          ? "Claude Code"
+          : adapterType === "grok_local"
+            ? "Grok CLI"
+            : "Codex CLI";
+  const isolated = login?.isolated ?? (adapterType === "codex_local" || adapterType === "grok_local" || adapterType === "gemini_local");
   const command = login?.command;
-  const browserLogin = adapterType === "claude_local" || adapterType === "codex_local" || adapterType === "antigravity_runtime";
+  const browserLogin =
+    adapterType === "claude_local" ||
+    adapterType === "codex_local" ||
+    adapterType === "gemini_local" ||
+    adapterType === "antigravity_runtime";
   const hostedGoogleRedirect = adapterType === "antigravity_runtime" && Boolean(hostedRedirect);
   const optionalHostedGoogleRedirect = adapterType === "antigravity_runtime" && hostedRedirect === "optional";
   async function submitBrowserCode(value = browserCode) {
@@ -662,7 +681,7 @@ export function LocalProviderLoginInstructions({ adapterType, login, hostedRedir
       // hosted Google redirect keeps the field open for retryable paste errors.
       if (codeSubmissionRef.current === submission) {
         codeSubmissionRef.current = null;
-        if (hostedGoogleRedirect) setSubmitError(describeError(cause).body);
+        if (hostedGoogleRedirect || adapterType === "gemini_local") setSubmitError(describeError(cause).body);
       }
     } finally {
       if (codeSubmissionRef.current === submission || codeSubmissionRef.current === null) setSubmitting(false);
@@ -696,17 +715,21 @@ export function LocalProviderLoginInstructions({ adapterType, login, hostedRedir
     {browserLogin && !ready && !submitting && !codeSubmitted && !needsRetry && safeAuthorizationUrl && <ProviderSubscriptionCard
       providerName={connectSourceName(adapterType)}
       authorizationUrl={safeAuthorizationUrl}
-      mode={hostedGoogleRedirect && !optionalHostedGoogleRedirect ? "hosted_redirect" : adapterType === "antigravity_runtime" ? "browser_redirect" : adapterType === "claude_local" ? "submitted_code" : "displayed_code"}
+      mode={hostedGoogleRedirect && !optionalHostedGoogleRedirect ? "hosted_redirect" : adapterType === "antigravity_runtime" ? "browser_redirect" : (adapterType === "claude_local" || adapterType === "gemini_local") ? "submitted_code" : "displayed_code"}
     >
-      {adapterType === "claude_local" ? <div className="flex flex-col gap-2">
+      {(adapterType === "claude_local" || adapterType === "gemini_local") ? <div className="flex flex-col gap-2">
         <OnboardingCardField
           value={browserCode}
-          onChange={setBrowserCode}
+          onChange={(value) => {
+            setSubmitError(null);
+            setBrowserCode(value);
+          }}
           onPaste={pasteBrowserCode}
           onSubmit={() => void submitBrowserCode()}
           disabled={submitting}
         />
         <Button type="button" disabled={!browserCode.trim() || submitting} onClick={() => void submitBrowserCode()}>Submit code</Button>
+        {submitError && <p role="alert" className="px-2 text-xs text-destructive">{submitError}</p>}
       </div> : hostedGoogleRedirect ? <div className="flex flex-col gap-2">
         <p className="px-2 text-xs text-muted-foreground">
           {optionalHostedGoogleRedirect

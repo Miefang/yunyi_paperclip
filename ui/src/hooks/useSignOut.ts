@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@/api/auth";
+import type { HealthStatus } from "@/api/health";
+import { useOptionalToastActions } from "@/context/ToastContext";
+import { useTranslation } from "@/i18n";
 import { navigateTopLevel } from "@/lib/browserNavigation";
 import { queryKeys } from "@/lib/queryKeys";
 import { invalidateAccountScope } from "@/lib/account-scope";
@@ -47,9 +50,23 @@ interface UseSignOutOptions {
 export function useSignOut({ onSignedOut }: UseSignOutOptions = {}) {
   const cloud = useCloudInstance();
   const queryClient = useQueryClient();
+  const toast = useOptionalToastActions();
+  const { t } = useTranslation();
 
   return useMutation({
     mutationFn: async () => {
+      const health = queryClient.getQueryData<HealthStatus>(queryKeys.health);
+      if (!cloud && health?.deploymentMode === "local_trusted") {
+        toast?.pushToast({
+          title: t("account.localTrustedSignOutTitle"),
+          body: t("account.localTrustedSignOutBody"),
+          tone: "warn",
+          dedupeKey: "local-trusted-sign-out",
+        });
+        onSignedOut?.();
+        return "local_trusted" as const;
+      }
+
       // Before anything leaves the page: Cloud sign-out navigates away with the
       // session query still populated, so the analytics identity must go now.
       resetProductAnalyticsIdentity();
@@ -66,7 +83,7 @@ export function useSignOut({ onSignedOut }: UseSignOutOptions = {}) {
       return "self-hosted" as const;
     },
     onSuccess: async (target) => {
-      if (target === "cloud") return;
+      if (target === "cloud" || target === "local_trusted") return;
 
       clearPersistedQueryCache(queryClient);
       // A stored agent setup token is a write credential for one checklist: never leave it for the next account.

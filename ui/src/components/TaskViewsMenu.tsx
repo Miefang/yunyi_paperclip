@@ -10,6 +10,26 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TASK_VIEW_GROUPS, taskView, type TaskViewKey } from "@/lib/task-views";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "../i18n";
+
+const GROUP_LABEL_KEYS: Record<string, string> = {
+  "My work": "nav.myWork",
+  Organization: "nav.organization",
+};
+
+const VIEW_LABEL_KEYS: Record<TaskViewKey, string> = {
+  mine: "inbox.tabMine",
+  unread: "inbox.tabUnread",
+  blocked: "inbox.tabBlocked",
+  recent: "inbox.tabRecent",
+  everything: "inbox.tabAll",
+  archived: "issues.viewArchived",
+  needs_attention: "nav.decisions",
+  all: "issues.viewAll",
+  active: "issues.viewActive",
+  backlog: "issues.viewBacklog",
+  done: "issues.viewCompleted",
+};
 
 /**
  * The single control for Inbox views and task status presets (PAP-670).
@@ -28,7 +48,9 @@ export function TaskViewsMenu({
   badgeCount?: number;
   coordinator?: boolean;
 }) {
+  const { t } = useTranslation();
   const active = taskView(value);
+  const activeLabel = t(VIEW_LABEL_KEYS[value], { defaultValue: active.label });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -36,9 +58,9 @@ export function TaskViewsMenu({
           size="sm"
           variant="outline"
           className="h-8 gap-1.5"
-          aria-label={`Change view — currently ${active.label}`}
+          aria-label={activeLabel}
         >
-          <span className="max-w-(--sz-160px) truncate font-medium">{active.label}</span>
+          <span className="max-w-(--sz-160px) truncate font-medium">{activeLabel}</span>
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -47,7 +69,7 @@ export function TaskViewsMenu({
           <div key={group.label}>
             {groupIndex > 0 ? <DropdownMenuSeparator /> : null}
             <DropdownMenuLabel className="flex items-center justify-between gap-2">
-              <span>{group.label}</span>
+              <span>{GROUP_LABEL_KEYS[group.label] ? t(GROUP_LABEL_KEYS[group.label]!) : group.label}</span>
               {groupIndex === 0 && badgeCount != null && badgeCount > 0 ? (
                 <span className="rounded-full bg-primary px-1.5 text-(length:--text-nano) leading-tight text-primary-foreground">
                   {badgeCount > 99 ? "99+" : badgeCount}
@@ -56,6 +78,7 @@ export function TaskViewsMenu({
             </DropdownMenuLabel>
             {group.views.filter(view => coordinator || !view.coordinatorOnly).map((view) => {
               const selected = view.key === value;
+              const viewLabel = t(VIEW_LABEL_KEYS[view.key], { defaultValue: view.label });
               return (
                 <DropdownMenuItem
                   key={view.key}
@@ -68,7 +91,7 @@ export function TaskViewsMenu({
                     className={cn("mt-0.5 size-3.5 shrink-0", selected ? "opacity-100" : "opacity-0")}
                   />
                   <span className="min-w-0">
-                    <span className={cn("block truncate", selected && "font-medium")}>{view.label}</span>
+                    <span className={cn("block truncate", selected && "font-medium")}>{viewLabel}</span>
                     <span className="block text-(length:--text-nano) text-muted-foreground">{view.hint}</span>
                   </span>
                 </DropdownMenuItem>

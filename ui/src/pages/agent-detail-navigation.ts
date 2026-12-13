@@ -1,4 +1,5 @@
 import { auditSectionHref, type AuditSection } from "./audit/audit-navigation";
+import { t } from "../i18n";
 
 export type AgentAuditView = Extract<AuditSection, "activity" | "runs" | "costs" | "budgets">;
 
@@ -59,9 +60,35 @@ export function isAgentAuditView(view: AgentDetailView): view is AgentAuditView 
   return AGENT_AUDIT_VIEWS.has(view as AgentLocalDetailView);
 }
 
+const AGENT_VIEW_LABEL_KEYS: Record<AgentLocalDetailView, string> = {
+  overview: "agentNav.overview",
+  instructions: "agentNav.instructions",
+  skills: "agentNav.skills",
+  runtime: "agentNav.runtime",
+  secrets: "agentNav.secrets",
+  tools: "agentNav.tools",
+  channels: "agentNav.channels",
+  permissions: "agentNav.permissions",
+  "api-keys": "agentNav.apiKeys",
+  revisions: "agentNav.revisions",
+  advanced: "agentNav.advanced",
+  activity: "agentNav.activity",
+  runs: "agentNav.runs",
+  costs: "agentNav.costs",
+  budgets: "agentNav.budgets",
+};
+
+export function agentDetailSectionLabel(sectionLabel: string): string {
+  if (sectionLabel === "Agent") return t("agentNav.sectionAgent");
+  if (sectionLabel === "Audit") return t("agentNav.sectionAudit");
+  if (sectionLabel === "Apps") return t("agentNav.sectionApps");
+  return sectionLabel;
+}
+
 export function agentDetailViewLabel(view: AgentLocalDetailView): string {
   const item = AGENT_DETAIL_NAVIGATION.flatMap((section) => section.items).find((entry) => entry.value === view);
-  return item?.label ?? HIDDEN_VIEW_LABELS[view] ?? "Overview";
+  const fallback = item?.label ?? HIDDEN_VIEW_LABELS[view] ?? "Overview";
+  return t(AGENT_VIEW_LABEL_KEYS[view], { defaultValue: fallback });
 }
 
 export function parseAgentDetailView(value: string | null): AgentLocalDetailView {

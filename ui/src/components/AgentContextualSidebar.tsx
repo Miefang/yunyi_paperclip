@@ -28,8 +28,11 @@ import { contextualSidebarStyles } from "./contextual-sidebar-styles";
 import {
   AGENT_DETAIL_NAVIGATION,
   agentDetailHref,
+  agentDetailSectionLabel,
+  agentDetailViewLabel,
   type AgentLocalDetailView,
 } from "@/pages/agent-detail-navigation";
+import { useTranslation } from "../i18n";
 
 const localIcons = {
   overview: Sparkles,
@@ -62,6 +65,7 @@ function useAgentContextualNavigation({
   agentName,
   labels,
 }: AgentContextualNavigationProps) {
+  const { i18n } = useTranslation();
   const { selectedCompanyId } = useCompany();
   const shouldResolveAgent = !agentId || !agentName;
   const { data: resolvedAgent } = useQuery({
@@ -88,7 +92,7 @@ function useAgentContextualNavigation({
     for (const section of AGENT_DETAIL_NAVIGATION) {
       if (section.label === "Audit" && pluginTabs.length > 0) {
         result.push({
-          key: "Apps",
+          key: agentDetailSectionLabel("Apps"),
           items: pluginTabs.map((slot) => ({
             key: `plugin:${slot.pluginKey}:${slot.id}`,
             to: `/agents/${encodeURIComponent(agentRef)}/${encodeURIComponent(`plugin:${slot.pluginKey}:${slot.id}`)}`,
@@ -98,17 +102,17 @@ function useAgentContextualNavigation({
         });
       }
       result.push({
-        key: section.label,
+        key: agentDetailSectionLabel(section.label),
         items: section.items.map((item) => ({
           key: item.value,
           to: agentDetailHref(agentRef, item.value),
-          label: labels?.[item.value] ?? item.label,
+          label: labels?.[item.value] ?? agentDetailViewLabel(item.value),
           icon: localIcons[item.value],
         })),
       });
     }
     return result;
-  }, [agentRef, labels, pluginTabs]);
+  }, [agentRef, labels, pluginTabs, i18n.language]);
 
   return { resolvedName, groups };
 }

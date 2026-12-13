@@ -23,16 +23,21 @@ export function AnimatedPaperclipIcon({ className, ...props }: SVGProps<SVGSVGEl
   );
 }
 
-/** Full-page loading state: a large, centered, gray animated paperclip. */
+/** Full-page loading state: centered Yunyi logo emblem + subtle pulse. */
 export function PaperclipLoading({ className }: { className?: string }) {
   // While a full-page loading state is on screen the page has not loaded.
   useBlockingPageGate();
   return (
     <div
       role="status"
-      className={cn("flex min-h-dvh w-full items-center justify-center", className)}
+      className={cn("flex min-h-dvh w-full flex-col items-center justify-center gap-3", className)}
     >
-      <AnimatedPaperclipIcon className="h-24 w-24 text-muted-foreground" />
+      <img
+        src="/yunyi-logo.png"
+        alt="yunyi_paperclip"
+        className="h-14 w-14 animate-pulse rounded-xl object-contain"
+      />
+      <span className="text-xs font-medium tracking-wide text-muted-foreground">yunyi_paperclip</span>
       <span className="sr-only">Loading…</span>
     </div>
   );

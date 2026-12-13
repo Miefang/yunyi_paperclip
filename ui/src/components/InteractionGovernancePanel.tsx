@@ -15,87 +15,73 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { resolverPolicyLabel } from "../lib/interaction-audience";
+import { t as translate, useTranslation } from "../i18n";
 
-const INTERACTION_KIND_LABELS: Record<IssueThreadInteractionKind, string> = {
-  suggest_tasks: "Suggested tasks",
-  ask_user_questions: "Ask user questions",
-  request_confirmation: "Confirmations",
-  request_checkbox_confirmation: "Checkbox confirmations",
-  request_item_verdicts: "Item verdicts",
-  connection_intent: "Connection requests",
-  suggest_routine: "Routine offers",
-  propose_responsibility_bar: "Proposed bars",
-  propose_automation: "Proposed automations",
-  propose_dashboard_changes: "Proposed dashboard changes",
+const INTERACTION_KIND_LABEL_KEYS: Record<IssueThreadInteractionKind, string> = {
+  suggest_tasks: "settings.governanceKindSuggestTasks",
+  ask_user_questions: "settings.governanceKindAskQuestions",
+  request_confirmation: "settings.governanceKindConfirmations",
+  request_checkbox_confirmation: "settings.governanceKindCheckboxConfirmations",
+  request_item_verdicts: "settings.governanceKindItemVerdicts",
+  connection_intent: "settings.governanceKindConnectionIntent",
+  suggest_routine: "settings.governanceKindSuggestRoutine",
+  propose_responsibility_bar: "settings.governanceKindProposeBar",
+  propose_automation: "settings.governanceKindProposeAutomation",
+  propose_dashboard_changes: "settings.governanceKindProposeDashboard",
 };
 
-/**
- * Sentinel for "no override" — Radix Select disallows empty-string item values.
- * Under the open-default contract (PAP-17280) an absent override *is* the open
- * audience, so this sentinel is what a company sees selected until it
- * deliberately narrows a kind.
- */
 export const GOVERNANCE_UNSET = "default";
 export type GovernanceSelectValue = typeof GOVERNANCE_UNSET | IssueThreadInteractionResolverPolicy;
 
 export type GovernanceField = "defaultPolicy" | "cap";
 
-/**
- * Only *narrowing* policies are offered. `anyone` is the product default, so
- * requesting it as a default override is a no-op, and capping at `anyone` cannot
- * narrow anything — both collapse into the unset sentinel, which is presented as
- * the visible default.
- */
 const NARROWING_POLICIES: readonly IssueThreadInteractionCanonicalResolverPolicy[] = [
   "not_creator",
   "human_only",
 ];
 
-const UNSET_LABELS: Record<GovernanceField, string> = {
-  defaultPolicy: "Anyone (default)",
-  cap: "No cap",
-};
+function unsetLabel(field: GovernanceField): string {
+  return field === "cap" ? translate("settings.policyNoCap") : translate("settings.policyAnyoneDefault");
+}
 
-const UNSET_EFFECTS: Record<GovernanceField, string> = {
-  defaultPolicy: "New cards are open — the board or any agent can respond, including the one that asked.",
-  cap: "A request keeps whatever audience it asks for.",
-};
-
-const DEFAULT_POLICY_EFFECTS: Record<IssueThreadInteractionCanonicalResolverPolicy, string> = {
-  anyone: UNSET_EFFECTS.defaultPolicy,
-  not_creator: "New cards exclude the agent that created them, so the answer comes from someone else.",
-  human_only: "New cards wait for a person on the board. Agents are turned away.",
-};
-
-const CAP_EFFECTS: Record<IssueThreadInteractionCanonicalResolverPolicy, string> = {
-  anyone: UNSET_EFFECTS.cap,
-  not_creator: "Even a card that asks for Anyone is narrowed to exclude its creator.",
-  human_only: "Every card of this kind waits for a person, whatever it asked for.",
-};
+function localizedPolicyLabel(policy: IssueThreadInteractionResolverPolicy): string {
+  const canonical = normalizeIssueThreadInteractionResolverPolicy(policy);
+  if (canonical === "not_creator") return translate("settings.policyNotCreator");
+  if (canonical === "human_only") return translate("settings.policyHumanOnly");
+  if (canonical === "anyone") return translate("settings.policyAnyone");
+  return resolverPolicyLabel(policy);
+}
 
 function governanceOptions(field: GovernanceField): {
   value: GovernanceSelectValue;
   label: string;
   effect: string;
 }[] {
-  const effects = field === "cap" ? CAP_EFFECTS : DEFAULT_POLICY_EFFECTS;
+  const unsetEffect = field === "cap"
+    ? translate("settings.policyEffectCapNone")
+    : translate("settings.policyEffectDefaultAnyone");
+  const effectFor = (policy: IssueThreadInteractionCanonicalResolverPolicy) => {
+    if (field === "cap") {
+      if (policy === "not_creator") return translate("settings.policyEffectCapNotCreator");
+      if (policy === "human_only") return translate("settings.policyEffectCapHumanOnly");
+      return translate("settings.policyEffectCapNone");
+    }
+    if (policy === "not_creator") return translate("settings.policyEffectDefaultNotCreator");
+    if (policy === "human_only") return translate("settings.policyEffectDefaultHumanOnly");
+    return translate("settings.policyEffectDefaultAnyone");
+  };
   return [
-    { value: GOVERNANCE_UNSET, label: UNSET_LABELS[field], effect: UNSET_EFFECTS[field] },
+    { value: GOVERNANCE_UNSET, label: unsetLabel(field), effect: unsetEffect },
     ...NARROWING_POLICIES.map((policy) => ({
       value: policy as GovernanceSelectValue,
-      label: resolverPolicyLabel(policy),
-      effect: effects[policy],
+      label: localizedPolicyLabel(policy),
+      effect: effectFor(policy),
     })),
   ];
 }
 
-/**
- * The label a *closed* trigger must show. Derived from the value rather than
- * looked up in the option list so an out-of-list value (a raw `anyone`, say)
- * still renders a complete, truthful label instead of falling back to a lie.
- */
 export function governanceValueLabel(field: GovernanceField, value: GovernanceSelectValue): string {
-  return value === GOVERNANCE_UNSET ? UNSET_LABELS[field] : resolverPolicyLabel(value);
+  return value === GOVERNANCE_UNSET ? unsetLabel(field) : localizedPolicyLabel(value);
 }
 
 /**
@@ -239,52 +225,37 @@ export function InteractionGovernancePanel({
   isPending?: boolean;
   errorMessage?: string | null;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4" data-testid="company-settings-interaction-governance-section">
       <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-        Interaction governance
+        {t("settings.governanceTitle")}
       </div>
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          Thread interactions are open by default:{" "}
-          <span className="font-medium text-foreground">Anyone</span> in the organization — the
-          board or any agent, including the one that asked — can respond. Narrow a kind
-          only when you need to.{" "}
-          <span className="font-medium text-foreground">Default policy</span> is the
-          audience new cards get when the requester does not ask for one;{" "}
-          <span className="font-medium text-foreground">Cap</span> narrows every request of
-          that kind and can never widen one. Tool-approval confirmations always stay{" "}
-          <span className="font-medium text-foreground">Human only</span>.
+          {t("settings.governanceIntro")}
         </p>
-        {/*
-         * Responsive: below `sm` the row collapses to a single column so the
-         * two 170px selects never force horizontal overflow on a ~390px
-         * viewport (WCAG 2.1 SC 1.4.10 Reflow — design review R2). Each kind
-         * then stacks as: label → Default policy → Cap, each full-width with
-         * its own inline label. At `sm`+ it restores the aligned 3-col grid.
-         */}
         <div className="grid grid-cols-1 gap-y-4 sm:grid-cols-[1fr_auto_auto] sm:items-center sm:gap-x-4 sm:gap-y-2.5">
           <div className="hidden text-xs font-medium text-muted-foreground uppercase tracking-wide sm:block">
-            Kind
+            {t("settings.governanceColKind")}
           </div>
           <div className="hidden text-xs font-medium text-muted-foreground uppercase tracking-wide sm:block">
-            Default policy
+            {t("settings.governanceColDefault")}
           </div>
           <div className="hidden text-xs font-medium text-muted-foreground uppercase tracking-wide sm:block">
-            Cap
+            {t("settings.governanceColCap")}
           </div>
           {ISSUE_THREAD_INTERACTION_KINDS.filter((kind) => kind !== "suggest_routine" && kind !== "propose_responsibility_bar" && kind !== "propose_automation" && kind !== "propose_dashboard_changes").map((kind) => {
-            // Routine offers and proposed bars are always answered by a person; there is no audience to govern.
             const entry = governance[kind] ?? {};
-            const kindLabel = INTERACTION_KIND_LABELS[kind];
+            const kindLabel = t(INTERACTION_KIND_LABEL_KEYS[kind]);
             return (
               <Fragment key={kind}>
                 <div className="text-sm font-medium sm:font-normal">{kindLabel}</div>
                 <GovernanceSelect
                   field="defaultPolicy"
                   testId={`governance-${kind}-default`}
-                  ariaLabel={`Default resolver audience for ${kindLabel}`}
-                  mobileLabel="Default policy"
+                  ariaLabel={`${t("settings.governanceColDefault")} - ${kindLabel}`}
+                  mobileLabel={t("settings.governanceColDefault")}
                   value={toGovernanceSelectValue(entry.defaultPolicy)}
                   disabled={isPending}
                   onChange={(v) => onChange(kind, "defaultPolicy", v)}
@@ -292,8 +263,8 @@ export function InteractionGovernancePanel({
                 <GovernanceSelect
                   field="cap"
                   testId={`governance-${kind}-cap`}
-                  ariaLabel={`Resolver cap for ${kindLabel}`}
-                  mobileLabel="Cap"
+                  ariaLabel={`${t("settings.governanceColCap")} - ${kindLabel}`}
+                  mobileLabel={t("settings.governanceColCap")}
                   value={toGovernanceSelectValue(entry.cap)}
                   disabled={isPending}
                   onChange={(v) => onChange(kind, "cap", v)}

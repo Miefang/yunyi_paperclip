@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Network, Monitor } from "lucide-react";
+import { Monitor } from "lucide-react";
 import {
   aiConnectionCatalogSlug,
   aiProviderRoutingSchema,
@@ -29,8 +29,31 @@ import {
 import { AiConnectionCredentialStep } from "./AiConnectionCredentialStep";
 import { ANALYTICS_MASK_CLASS } from "@/lib/analytics/privacy";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
+
+const DEFAULT_RELAY_BASE_URL = "https://api.zyai.online/v1";
+
+function normalizeGatewayBaseUrl(rawUrl: string, protocol: AiProviderRouting["protocol"]): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || protocol === "messages" || protocol === "bedrock") return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === "/" || parsed.pathname === "") {
+      parsed.pathname = "/v1";
+      return parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // keep raw value for schema validation
+  }
+  return trimmed.replace(/\/+$/, "");
+}
 
 const providers = [
+  {
+    id: "gateway",
+    name: "Yunyi 中转站 API",
+    description: "默认接入 https://api.zyai.online/v1（可自定义修改地址）",
+  },
   {
     id: "openai",
     name: "OpenAI",
@@ -41,8 +64,6 @@ const providers = [
     name: "Anthropic",
     description: "Claude subscription or API key",
   },
-  { id: "google", name: "Antigravity", description: "Antigravity sign-in or Gemini API key" },
-  { id: "xai", name: "xAI", description: "Grok subscription or API key" },
   {
     id: "openrouter",
     name: "OpenRouter",
@@ -56,19 +77,13 @@ const providers = [
     advanced: true,
   },
   {
-    id: "gateway",
-    name: "Custom gateway",
-    description: "Emissary or another compatible endpoint",
-    advanced: true,
-  },
-  {
     id: "local",
     name: "Local endpoint",
     description: "A model server in the agent’s environment",
     advanced: true,
   },
 ] as const;
-type ProviderChoice = (typeof providers)[number]["id"] | "github";
+type ProviderChoice = (typeof providers)[number]["id"] | "github" | "google" | "xai";
 
 export function AiProviderSetup({
   companyId,
@@ -101,6 +116,7 @@ export function AiProviderSetup({
     binding: Exclude<AiConnectionBinding, { mode: "responsible_user" }>,
   ) => void;
 }) {
+  const { t } = useTranslation();
   const [provider, setProvider] = useState<ProviderChoice | undefined>(
     reconnect
       ? reconnect.routing?.kind === "gateway" ||
@@ -117,12 +133,15 @@ export function AiProviderSetup({
   const [allAgentsChoice, setAllAgents] = useState<boolean>();
   const [agentIds, setAgentIds] = useState(new Set(agentId ? [agentId] : []));
   const [protocol, setProtocol] = useState<AiProviderRouting["protocol"]>(
-    reconnect?.routing?.protocol ?? initialProtocol ?? "responses",
+    reconnect?.routing?.protocol ?? initialProtocol ?? (initialProvider === "gateway" ? "chat" : "responses"),
   );
   const [auth, setAuth] = useState<AiProviderRouting["auth"]>(
     reconnect?.routing?.auth ?? "bearer",
   );
-  const [baseUrl, setBaseUrl] = useState(reconnect?.routing?.baseUrl ?? "");
+  const [baseUrl, setBaseUrl] = useState(
+    reconnect?.routing?.baseUrl ??
+      (initialProvider === "gateway" ? DEFAULT_RELAY_BASE_URL : ""),
+  );
   const [region, setRegion] = useState(
     reconnect?.routing?.region ?? "us-east-1",
   );
@@ -145,28 +164,27 @@ export function AiProviderSetup({
   });
   const agentsView = useQueryView(agents);
   const label = providerLabel ?? providers.find((p) => p.id === provider)?.name ?? (provider === "github" ? "GitHub Copilot" : "provider");
+  const isGatewayLike = provider === "gateway";
   const advanced = reconnect ? Boolean(reconnect.routing) : ["openrouter", "bedrock", "gateway", "local"].includes(provider ?? "");
   const nativeProvider: AiProvider =
     provider === "bedrock"
       ? "anthropic"
-      : provider === "gateway" || provider === "local"
+      : isGatewayLike || provider === "local"
         ? protocol === "messages"
           ? "anthropic"
           : "openai"
-        : (provider ?? "openai");
+        : ((provider as AiProvider | undefined) ?? "openai");
   const name =
     reconnect?.name ??
-    `${ownership === "personal" ? "My" : "Company"} ${
-      provider === "gateway" && baseUrl
-        ? (() => {
-            try {
-              return new URL(baseUrl).hostname;
-            } catch {
-              return label;
-            }
-          })()
-        : label
-    }`;
+    (provider === "gateway"
+      ? `Yunyi (${(() => {
+          try {
+            return baseUrl ? new URL(baseUrl).hostname : "api.zyai.online";
+          } catch {
+            return "api.zyai.online";
+          }
+        })()})`
+      : `${ownership === "personal" ? "My" : "Company"} ${label}`);
   const complete = (result: {
     connectionId: string;
     grantId: string;
@@ -191,8 +209,8 @@ export function AiProviderSetup({
           auth: provider === "openrouter" ? "bearer" : auth,
           ...(provider === "bedrock"
             ? { region }
-            : provider === "gateway" || provider === "local"
-              ? { baseUrl }
+            : isGatewayLike || provider === "local"
+              ? { baseUrl: normalizeGatewayBaseUrl(baseUrl, protocol) }
               : {}),
           models: models
             .split(",")
@@ -227,23 +245,33 @@ export function AiProviderSetup({
         .map((p) => ({
           ...p,
           icon:
-            p.id === "gateway" || p.id === "local" ? (
+            p.id === "gateway" ? (
               <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                {p.id === "gateway" ? (
-                  <Network className="size-5" />
-                ) : (
-                  <Monitor className="size-5" />
-                )}
+                <img src="/yunyi-logo.png" alt="Yunyi" className="size-6 rounded object-contain" />
+              </span>
+            ) : p.id === "local" ? (
+              <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
+                <Monitor className="size-5" />
               </span>
             ) : (
               <AppLogo name={p.name} brandKey={aiConnectionCatalogSlug(p.id)} />
             ),
         }))}
       onSelect={(id) => {
-        setProvider(id as ProviderChoice);
+        const nextProvider = id as ProviderChoice;
+        setProvider(nextProvider);
         setStep("connect");
         setApiKey("");
         setAuth("bearer");
+        if (nextProvider === "gateway") {
+          setProtocol(initialProtocol ?? "chat");
+          setBaseUrl(DEFAULT_RELAY_BASE_URL);
+          setModels("");
+        } else if (nextProvider === "local") {
+          setProtocol("chat");
+          setBaseUrl("");
+          setModels("");
+        }
         save.reset();
       }}
     />
@@ -291,8 +319,8 @@ export function AiProviderSetup({
         <div className="space-y-2">
           <h2 className="text-xl font-semibold">
             {step === "provider"
-              ? "Connect a model provider"
-              : `${reconnect ? "Reconnect" : "Connect"} ${label}`}
+              ? t("connections.connectProvider")
+              : `${reconnect ? t("common.retry") : t("common.connect")} ${label}`}
           </h2>
         </div>
       )}
@@ -303,14 +331,14 @@ export function AiProviderSetup({
           {choices(false)}
           <details>
             <summary className="cursor-pointer text-sm text-muted-foreground">
-              Advanced providers
+              {t("common.more")}
             </summary>
             <div className="pt-4">{choices(true)}</div>
           </details>
           </>}
           {!hideCancel && (
             <Button type="button" variant="ghost" onClick={onCancel}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           )}
         </>
@@ -340,16 +368,16 @@ export function AiProviderSetup({
             save.mutate();
           }}
         >
-          {(provider === "gateway" || provider === "local") && (
+          {(isGatewayLike || provider === "local") && (
             <>
               <label className="block space-y-2 text-xs text-muted-foreground">
-                Provider URL
+                {t("connections.endpointUrl")}
                 <Input
-                  aria-label="Provider URL"
+                  aria-label={t("connections.endpointUrl")}
                   placeholder={
                     provider === "local"
                       ? "http://localhost:11434/v1"
-                      : "https://gateway.example.com/v1"
+                      : DEFAULT_RELAY_BASE_URL
                   }
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
@@ -357,28 +385,29 @@ export function AiProviderSetup({
                 />
               </label>
               <label className="block space-y-2 text-xs text-muted-foreground">
-                API format
+                {t("connections.apiFormat")}
                 <Select
                   value={protocol}
                   onValueChange={(v) => {
-                    setProtocol(v as typeof protocol);
+                    const nextProtocol = v as typeof protocol;
+                    setProtocol(nextProtocol);
                     if (v !== "messages" && auth === "api_key")
                       setAuth("bearer");
                   }}
                   disabled={Boolean(reconnect) || Boolean(initialProtocol)}
                 >
-                  <SelectTrigger aria-label="API format" className={cn("w-full", ANALYTICS_MASK_CLASS)}>
+                  <SelectTrigger aria-label={t("connections.apiFormat")} className={cn("w-full", ANALYTICS_MASK_CLASS)}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className={ANALYTICS_MASK_CLASS}>
-                    <SelectItem value="responses">
-                      OpenAI Responses · Codex
+                    <SelectItem value="chat">
+                      OpenAI Chat Completions · OpenCode, Hermes
                     </SelectItem>
                     <SelectItem value="messages">
-                      Anthropic Messages · Claude
+                      Anthropic Messages · Claude Code
                     </SelectItem>
-                    <SelectItem value="chat">
-                      Chat Completions · OpenCode, Hermes
+                    <SelectItem value="responses">
+                      OpenAI Responses · Codex
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -430,9 +459,9 @@ export function AiProviderSetup({
           {
             auth !== "none" && (
               <label className="block space-y-2 text-xs text-muted-foreground">
-                API key
+                {t("connections.apiKeyLabel")}
                 <Input
-                  aria-label="API key"
+                  aria-label={t("connections.apiKeyLabel")}
                   type="password"
                   autoComplete="new-password"
                   value={apiKey}
@@ -443,8 +472,7 @@ export function AiProviderSetup({
           }
           {reconnect && <details><summary className="cursor-pointer text-sm text-muted-foreground">Model settings</summary>{modelSettings}</details>}
           <p className="text-xs text-muted-foreground">
-            Test the connection with your chosen model in the agent’s execution
-            environment after connecting.
+            {t("connections.baseUrlHint")}
           </p>
           {save.error && (
             <p role="alert" className="text-sm text-destructive">
@@ -461,7 +489,7 @@ export function AiProviderSetup({
               onClick={cancel}
               disabled={save.isPending}
             >
-              Back
+              {t("common.back")}
             </Button>
             <Button
               type="submit"
@@ -472,10 +500,10 @@ export function AiProviderSetup({
               }
             >
               {save.isPending
-                ? submitLabel ? "Saving…" : "Connecting…"
+                ? submitLabel ? t("common.saving") : t("common.connecting")
                 : reconnect
-                  ? "Reconnect"
-                  : submitLabel ?? "Connect"}
+                  ? t("common.retry")
+                  : submitLabel ?? t("common.connect")}
             </Button>
           </div>
         </form>

@@ -1,5 +1,6 @@
 {
   "name": "paperclip",
+  "description": "yunyi_paperclip — Multi-agent coordination workspace for relay APIs",
   "private": true,
   "type": "module",
   "scripts": {
