@@ -531,7 +531,7 @@ export function AgentActionButtons({
             )}
           </PopoverContent>
         </Popover>
-        {showChat && <Button variant="outline" size={size} aria-label={`${t("agents.chatAction")} ${agent.name}`} title={t("agents.chatAction")}
+        {showChat && <Button variant="outline" size={size} aria-label={t("agents.chatWithAgent", { name: agent.name })} title={t("agents.chatAction")}
           disabled={disabled} onClick={() => { if (!onBeforeNavigate || onBeforeNavigate()) navigate(`/chats/${canonicalAgentRef}`); }}>
           <MessagesSquare className="size-4" />
           {t("agents.chatAction")}

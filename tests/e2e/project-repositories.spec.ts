@@ -6,14 +6,14 @@ test("project creation and repository configuration persist on a short mobile vi
   expect(createdCompany.ok()).toBe(true);
   const company = await createdCompany.json();
   await page.goto(`/${company.issuePrefix}/projects`);
-  await page.getByRole("button", { name: "Create project", exact: true }).first().click();
+  await page.getByRole("button", { name: "New Project", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("textbox", { name: "Project name" })).toBeFocused();
   await dialog.getByRole("textbox", { name: "Project name" }).fill("Repository acceptance");
   await expect(dialog.getByText("Source repos", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Goal", { exact: true })).toHaveCount(0);
   await expect(dialog.getByPlaceholder("https://github.com/org/repo")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create Project", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const projects = await (await page.request.get(`/api/companies/${company.id}/projects`)).json();
   const project = projects.find((item: { name: string }) => item.name === "Repository acceptance");
@@ -68,7 +68,7 @@ test("a short new-project dialog keeps actions visible and rejects unavailable s
   await page.route(`**/api/companies/${company.id}/project-repositories`, (route) => route.fulfill({ json: { repositories: repos, connectionCount: 1, failedConnectionCount: 0 } }));
   await page.setViewportSize({ width: 390, height: 420 });
   await page.goto(`/${company.issuePrefix}/projects`);
-  await page.getByRole("button", { name: "Create project", exact: true }).first().click();
+  await page.getByRole("button", { name: "New Project", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Project name" }).fill("Rejected draft");
   await dialog.getByRole("button", { name: "Add GitHub repo", exact: true }).click();
@@ -77,7 +77,7 @@ test("a short new-project dialog keeps actions visible and rejects unavailable s
   await dialog.getByRole("button", { name: "Add another repo", exact: true }).click();
   await page.getByPlaceholder("Search GitHub repos…").fill("org/repo-79");
   await page.getByRole("option").filter({ hasText: "org/repo-79" }).click();
-  const submit = dialog.getByRole("button", { name: "Create project", exact: true });
+  const submit = dialog.getByRole("button", { name: "Create Project", exact: true });
   const bounds = await submit.boundingBox();
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(420);
   await submit.click();

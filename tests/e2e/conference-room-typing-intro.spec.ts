@@ -69,7 +69,7 @@ async function runOnboardingWizard(page: Page, companyName: string, signIn?: { s
   if (await frontDoor.count()) await frontDoor.first().click();
 
   // Step 1: company name.
-  await page.getByPlaceholder("e.g. Northwind Labs").fill(companyName);
+  await page.getByPlaceholder("e.g. Product Engineering Team").fill(companyName);
   await page.getByRole("button", { name: /^Continue/ }).click();
 
   // Step 1's "Next" creates the company; the mission step no longer runs.
@@ -82,9 +82,9 @@ async function runOnboardingWizard(page: Page, companyName: string, signIn?: { s
 
   // Step 4: pick a model source, then advance. Nothing is selected on arrival
   // — the row is a question, not a confirmation — so the CTA is disabled until
-  // a tile is pressed. By role rather than by label: which adapters the tiles
-  // offer depends on the registry this environment reports.
-  const source = signIn ? page.getByRole("radio", { name: signIn.source }) : page.getByRole("radio").first();
+  // a tile is pressed. Claude is chosen by name because the first tile is the
+  // relay, which asks for a URL and key instead of an account sign-in.
+  const source = page.getByRole("radio", { name: signIn?.source ?? /Claude/ });
   await source.waitFor({ timeout: 30_000 });
   await source.click();
 

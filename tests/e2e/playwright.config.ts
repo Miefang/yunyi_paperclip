@@ -148,6 +148,12 @@ export default defineConfig({
     headless: true,
     screenshot: "only-on-failure",
     trace: "on-first-retry",
+    // The app opens in zh-CN unless the browser has a saved choice. These specs
+    // locate elements by their English text, so start each context in English.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: BASE_URL, localStorage: [{ name: "paperclip.locale", value: "en" }] }],
+    },
   },
   projects: [
     {

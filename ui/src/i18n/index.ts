@@ -1,6 +1,6 @@
 import i18n, { type InitOptions, type Resource, type TOptions } from "i18next";
 import { useEffect, useState } from "react";
-import { initReactI18next, useTranslation as useReactI18nextTranslation } from "react-i18next";
+import { initReactI18next } from "react-i18next";
 
 import { DEFAULT_LOCALE, i18nextResources, supportedLocales } from "./locales";
 import { enUiMessages, zhCNUiMessages } from "./ui-messages";
@@ -144,5 +144,5 @@ export function t(key: string, options: TOptions = {}) {
   return i18n.t(key, options);
 }
 
-export const useTranslation = useReactI18nextTranslation;
+export { useTranslation } from "react-i18next";
 export { i18n };

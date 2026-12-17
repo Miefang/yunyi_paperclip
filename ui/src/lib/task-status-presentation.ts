@@ -63,9 +63,12 @@ function blockedAttentionLabel(blockerAttention: IssueBlockerAttention | null | 
     const count = blockerAttention.attentionBlockerCount || blockerAttention.unresolvedBlockerCount;
     const coveredCount = blockerAttention.coveredBlockerCount;
     if (coveredCount > 0) {
-      return t("status.blockedAttentionCovered", { count, covered: coveredCount });
+      return count === 1
+        ? t("status.blockedAttentionCoveredOne", { covered: coveredCount })
+        : t("status.blockedAttentionCoveredMany", { count, covered: coveredCount });
     }
-    return t("status.blockedAttention", { count });
+    if (count === 1) return t("status.blockedAttentionOne");
+    return t("status.blockedAttentionMany", { count });
   }
 
   return taskStatusLabel("blocked");
