@@ -24,8 +24,20 @@ function oklch(value: string): [number, number, number] {
   return [Number(match![1]), Number(match![2]), Number(match![3])];
 }
 
-// WCAG 2 relative luminance of an oklch() color, via OKLab and linear sRGB.
+function hexLinearRgb(value: string): number[] | null {
+  const match = value.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  if (!match) return null;
+  return match.slice(1).map((channel) => {
+    const v = Number.parseInt(channel, 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+}
+
+// WCAG 2 relative luminance of a hex or oklch() color. oklch() goes via OKLab
+// and linear sRGB.
 function relativeLuminance(value: string): number {
+  const hex = hexLinearRgb(value);
+  if (hex) return 0.2126 * hex[0] + 0.7152 * hex[1] + 0.0722 * hex[2];
   const [l, c, h] = oklch(value);
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);

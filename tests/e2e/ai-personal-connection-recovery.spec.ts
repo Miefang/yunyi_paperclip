@@ -53,7 +53,7 @@ test("a ready agent with a missing personal key offers Claude setup in chat and 
 
     await page.getByRole("button", { name: "Connect Claude", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "Use API key instead", exact: true }).click();
+    await page.getByRole("button", { name: "Use an API key instead", exact: true }).click();
     await page.getByPlaceholder("Enter API key here").fill("paperclip-e2e-personal-claude-key");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(page.getByRole("button", { name: "Use connection and continue", exact: true })).toBeVisible();

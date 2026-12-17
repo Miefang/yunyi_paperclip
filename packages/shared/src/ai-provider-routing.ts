@@ -169,7 +169,7 @@ export function aiProviderSetupPreset(source: string | null): {
     case "antigravity":
     case "google":
     case "google-ai":
-      return { provider: "google", label: "Google Gemini" };
+      return { provider: "google", label: "Antigravity" };
     case "openrouter": case "bedrock": case "gateway": case "local": return { provider: source };
     default: return undefined;
   }

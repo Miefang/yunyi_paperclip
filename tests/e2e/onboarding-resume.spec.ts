@@ -182,16 +182,16 @@ test.describe("Onboarding wizard", () => {
     }
 
     await expect(
-      page.getByRole("heading", { name: "What is the name of your organization?" }),
+      page.getByRole("heading", { name: "Name your workspace" }),
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByPlaceholder("e.g. Northwind Labs").fill(`${COMPANY_NAME}-reload`);
+    await page.getByPlaceholder("e.g. Product Engineering Team").fill(`${COMPANY_NAME}-reload`);
     await page.getByRole("button", { name: /^Continue/ }).click();
 
     await page.waitForSelector("#onboarding-agent-name", { timeout: 30_000 });
     await page.locator("#onboarding-agent-name").fill("Ada");
     await page.getByRole("button", { name: "Next" }).click();
 
-    const source = page.getByRole("radio").first();
+    const source = page.getByRole("radio", { name: /Claude/ });
     await source.waitFor({ timeout: 30_000 });
     await source.click();
 
@@ -234,7 +234,7 @@ test.describe("Onboarding wizard", () => {
     const resumedSelection = { ...savedSelection, setupAgentId,
       runner: setup.adapterType === "paperclip_runner" ? "paperclip" : "legacy" };
     const assertResumedLogin = async () => {
-      await expect(page.getByRole("heading", { name: "Connect a model", exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("heading", { name: "Connect your AI models", exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId("onboarding-wizard").getByText("Ada", { exact: true })).toBeVisible();
       await expect(page.getByRole("radio", { name: "Claude Subscription", exact: true })).toBeChecked();
       await expect(cardInstruction).toBeVisible({ timeout: 15_000 });
@@ -311,16 +311,16 @@ test.describe("Onboarding wizard", () => {
     }
 
     await expect(
-      page.getByRole("heading", { name: "What is the name of your organization?" }),
+      page.getByRole("heading", { name: "Name your workspace" }),
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByPlaceholder("e.g. Northwind Labs").fill(`${COMPANY_NAME}-probe-gate`);
+    await page.getByPlaceholder("e.g. Product Engineering Team").fill(`${COMPANY_NAME}-probe-gate`);
     await page.getByRole("button", { name: /^Continue/ }).click();
 
     await page.waitForSelector("#onboarding-agent-name", { timeout: 30_000 });
     await page.locator("#onboarding-agent-name").fill("Ada");
     await page.getByRole("button", { name: "Next" }).click();
 
-    const source = page.getByRole("radio").first();
+    const source = page.getByRole("radio", { name: /Claude/ });
     await source.waitFor({ timeout: 30_000 });
     await source.click();
 
@@ -343,18 +343,18 @@ test.describe("Onboarding wizard", () => {
     await page.goto(`/${company.issuePrefix}/agents/all`);
     let duplicate: { id: string; name: string };
     for (let attempt = 0; attempt < 2; attempt++) {
-      await page.getByRole("toolbar", { name: "Agents controls" }).getByRole("button", { name: "New Agent", exact: true }).click();
+      await page.getByRole("toolbar", { name: "Agents" }).getByRole("button", { name: "New Agent", exact: true }).click();
       await page.getByLabel("Agent name", { exact: true }).fill("Echo");
       const setupResponse = page.waitForResponse(result => result.request().method() === "POST" && result.url().endsWith(`/api/companies/${company.id}/agents`));
-      await page.getByRole("button", { name: "Choose adapter", exact: true }).click();
+      await page.getByRole("button", { name: "Next", exact: true }).click();
       duplicate = await (await setupResponse).json();
-      await expect(page.getByRole("heading", { name: "Choose an adapter", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Adapter", exact: true })).toBeVisible();
       if (attempt === 0) await page.keyboard.press("Escape");
     }
     expect(duplicate!.name).toBe("Echo 2");
-    await expect(page.getByText("How should Echo 2 work?", { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("Echo 2", { exact: true })).toBeVisible();
     await page.locator("label").filter({ has: page.locator('input[name="new-agent-adapter"][value="copilot_runtime"]') }).click();
-    await page.getByRole("button", { name: "Configure agent", exact: true }).click();
+    await page.getByRole("button", { name: "Configure", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Configure your agent", exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("setupAgentId")).toBe(duplicate!.id);
     const saved = await (await page.request.get(`/api/agents/${duplicate!.id}?companyId=${company.id}`)).json();

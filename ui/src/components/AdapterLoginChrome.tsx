@@ -55,7 +55,7 @@ export const CONNECT_SOURCE_NAMES: Record<string, string> = {
   gemini_local: "Gemini",
   grok_local: "Grok",
   opencode_local: "OpenCode",
-  antigravity_runtime: "Google Gemini",
+  antigravity_runtime: "Antigravity",
 };
 
 /** The provider name for a source, falling back to the type when unlisted. */

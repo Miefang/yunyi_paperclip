@@ -60,7 +60,7 @@ test("Coordinator is standard and Classic is an explicit personal experiment", a
     await page.goto(f.route);
     await expect(page.getByRole("navigation", { name: "Workspace navigation" })).toBeVisible();
     await page.goto(settingsUrl);
-    const classic = page.getByRole("switch", { name: "Enable classic workspace", exact: true });
+    const classic = page.getByRole("switch", { name: "Classic workspace", exact: true });
     await expect(classic).toBeEnabled();
     await expect(classic).not.toBeChecked();
     await expect(page.getByRole("switch", { name: "Enable coordinator workspace", exact: true })).toHaveCount(0);

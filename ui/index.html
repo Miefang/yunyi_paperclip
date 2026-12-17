@@ -63,6 +63,27 @@
         const title = document.getElementById("paperclip-startup-title");
         const message = document.getElementById("paperclip-startup-message");
         const reload = document.getElementById("paperclip-startup-reload");
+        // Match the app: Chinese unless this browser has saved English.
+        let english = false;
+        try {
+          english = /^en(-|$)/i.test(window.localStorage.getItem("paperclip.locale") ?? "");
+        } catch {}
+        const copy = english
+          ? {
+              failedTitle: "yunyi_paperclip couldn’t start",
+              failedMessage: "Part of the app failed to load. Check your connection and reload this page to try again.",
+              slowTitle: "yunyi_paperclip is taking longer to load",
+              slowMessage: "You can keep waiting, or reload this page to try again.",
+              reload: "Reload page",
+            }
+          : {
+              failedTitle: "yunyi_paperclip 无法启动",
+              failedMessage: "部分应用资源加载失败，请检查网络连接后刷新页面重试。",
+              slowTitle: "yunyi_paperclip 加载时间较长",
+              slowMessage: "你可以继续等待，或者刷新页面重试。",
+              reload: "重新加载页面",
+            };
+        reload.textContent = copy.reload;
         const retry = () => window.location.reload();
         const finished = () => root.childElementCount > 0;
         const cleanup = () => {
@@ -75,8 +96,8 @@
         };
         const onFailure = () => {
           if (finished()) return cleanup();
-          title.textContent = "yunyi_paperclip 无法启动";
-          message.textContent = "部分应用资源加载失败，请检查网络连接后刷新页面重试。";
+          title.textContent = copy.failedTitle;
+          message.textContent = copy.failedMessage;
           notice.hidden = false;
         };
         const onError = (event) => {
@@ -90,8 +111,8 @@
         const timer = setTimeout(() => {
           if (finished()) return cleanup();
           if (!notice.hidden) return;
-          title.textContent = "yunyi_paperclip 加载时间较长";
-          message.textContent = "你可以继续等待，或者刷新页面重试。";
+          title.textContent = copy.slowTitle;
+          message.textContent = copy.slowMessage;
           notice.hidden = false;
         }, 30_000);
         window.addEventListener("error", onError, true);

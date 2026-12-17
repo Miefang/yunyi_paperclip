@@ -75,13 +75,13 @@ export function PromptInjectionPreventionSettingsView({ settings, choices, model
     </fieldset>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!dirty && result && <div role={result.passed ? "status" : "alert"} className={result.passed ? "space-y-2 text-sm" : "space-y-2 text-sm text-destructive"}>
-      <p>{result.passed ? t("settings.observabilityTestAccepted") : t("settings.observabilityTestFailed")}</p>
-      {result.samples.map(s => <p key={s.name} className="text-xs">{s.name}: {s.passed ? t("status.succeeded") : s.reason ? `${s.reason}` : t("status.failed")} · {(s.durationMs / 1000).toFixed(2)}s</p>)}
+      <p>{result.passed ? t("settings.promptInjectionChecksPassed") : t("settings.promptInjectionChecksFailed")}</p>
+      {result.samples.map(s => <p key={s.name} className="text-xs">{s.name}: {s.passed ? t("settings.promptInjectionSamplePassed") : s.reason ? t("settings.promptInjectionSampleFallback", { reason: s.reason }) : t("settings.promptInjectionSampleIncorrect")} · {(s.durationMs / 1000).toFixed(2)}s</p>)}
     </div>}
     <div className="flex items-center justify-between gap-3">
       <div className="space-y-1">
         <Button variant="outline" size="sm" onClick={onTest} disabled={dirty || !settings.enabled || saving || testing}>{testing ? t("common.testing") : t("settings.promptInjectionTestChecks")}</Button>
-        <p className="text-xs text-muted-foreground">{dirty ? t("settings.observabilitySaveBeforeTest") : t("settings.promptInjectionTestChecks")}</p>
+        <p className="text-xs text-muted-foreground">{dirty ? t("settings.observabilitySaveBeforeTest") : t("settings.promptInjectionTestHint")}</p>
       </div>
       {dirty && <Button disabled={saving || testing || !updatePromptInjectionPreventionSchema.safeParse(draft).success || (draft.enabled && selected?.status !== "connected")}
         onClick={() => onSave(draft)}>{saving ? t("common.saving") : t("settings.promptInjectionSave")}</Button>}
