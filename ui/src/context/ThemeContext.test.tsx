@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 
-const THEME_STORAGE_KEY = "paperclip.theme";
+const THEME_STORAGE_KEY = "yunyi_paperclip.theme";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,6 +52,14 @@ function installMatchMedia(initialMatches: boolean): FakeMediaQueryList {
   return mql;
 }
 
+// index.html picks the theme before React loads, so first paint does not flash.
+function runStartupScript() {
+  const html = readFileSync(path.resolve(import.meta.dirname, "../../index.html"), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  expect(script).toContain(THEME_STORAGE_KEY);
+  window.eval(script!);
+}
+
 describe("ThemeContext", () => {
   let container: HTMLDivElement;
   let observedTheme: "light" | "dark" | null = null;
@@ -79,9 +89,9 @@ describe("ThemeContext", () => {
     document.body.innerHTML = "";
   });
 
-  it("follows OS prefers-color-scheme changes while no explicit choice has been made", () => {
-    document.documentElement.classList.add("dark");
+  it("stays light when the OS prefers dark and no explicit choice has been made", () => {
     const mql = installMatchMedia(true);
+    runStartupScript();
 
     const root = createRoot(container);
     act(() => {
@@ -92,21 +102,15 @@ describe("ThemeContext", () => {
       );
     });
 
-    expect(observedTheme).toBe("dark");
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(mql.listenerCount()).toBe(1);
+    expect(observedTheme).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     act(() => {
       mql.dispatch(false);
+      mql.dispatch(true);
     });
     expect(observedTheme).toBe("light");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
-
-    act(() => {
-      mql.dispatch(true);
-    });
-    expect(observedTheme).toBe("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
 
     act(() => {
@@ -114,9 +118,9 @@ describe("ThemeContext", () => {
     });
   });
 
-  it("stops listening to OS changes after the user makes an explicit choice", () => {
-    document.documentElement.classList.add("dark");
-    const mql = installMatchMedia(true);
+  it("saves an explicit choice and applies a saved dark choice at startup", () => {
+    const mql = installMatchMedia(false);
+    runStartupScript();
 
     const root = createRoot(container);
     act(() => {
@@ -127,19 +131,10 @@ describe("ThemeContext", () => {
       );
     });
 
-    expect(mql.listenerCount()).toBe(1);
-
     act(() => {
       setTheme?.("light");
     });
-    expect(observedTheme).toBe("light");
-    expect(mql.listenerCount()).toBe(0);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
-
-    act(() => {
-      mql.dispatch(true);
-    });
-    expect(observedTheme).toBe("light");
 
     act(() => {
       toggleTheme?.();
@@ -149,6 +144,27 @@ describe("ThemeContext", () => {
 
     act(() => {
       root.unmount();
+    });
+
+    // A new page load starts from the saved choice, even when the OS is light.
+    document.documentElement.className = "";
+    runStartupScript();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    const nextRoot = createRoot(container);
+    act(() => {
+      nextRoot.render(
+        <ThemeProvider>
+          <Probe />
+        </ThemeProvider>,
+      );
+    });
+    act(() => {
+      mql.dispatch(false);
+    });
+    expect(observedTheme).toBe("dark");
+
+    act(() => {
+      nextRoot.unmount();
     });
   });
 

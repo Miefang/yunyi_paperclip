@@ -72,9 +72,9 @@ test.describe("Onboarding wizard", () => {
 
     // Step 1 — Name your organization.
     await expect(
-      page.getByRole("heading", { name: "What is the name of your organization?" }),
+      page.getByRole("heading", { name: "Name your workspace" }),
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByPlaceholder("e.g. Northwind Labs").fill(COMPANY_NAME);
+    await page.getByPlaceholder("e.g. Product Engineering Team").fill(COMPANY_NAME);
     delayCompanyListRefetch = true;
     await page.getByRole("button", { name: /^Continue/ }).click();
 
@@ -122,28 +122,28 @@ test.describe("Onboarding wizard", () => {
     await expect(page.getByRole("radio").first()).toBeVisible();
     await expect(page.locator('[role="radio"][aria-checked="true"]')).toHaveCount(0);
 
-    // The roster path saves on Choose adapter, then configures that same row.
+    // The roster path saves on Next, then configures that same row.
     await page.goto(`/${company.issuePrefix}/agents/all`);
-    await page.getByRole("toolbar", { name: "Agents controls" }).getByRole("button", { name: "New Agent", exact: true }).click();
+    await page.getByRole("toolbar", { name: "Agents" }).getByRole("button", { name: "New Agent", exact: true }).click();
     await page.getByLabel("Agent name", { exact: true }).fill("Atlas");
     const nextSetupResponse = page.waitForResponse(response =>
       response.request().method() === "POST" && response.url().endsWith(`/api/companies/${company.id}/agents`));
-    await page.getByRole("button", { name: "Choose adapter", exact: true }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     const nextSetup = await (await nextSetupResponse).json();
     expect(nextSetup).toMatchObject({ name: "Atlas", pauseReason: "setup", metadata: { setupAdapterPending: true } });
-    await expect(page.getByRole("heading", { name: "Choose an adapter", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Adapter", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("main").getByRole("link", { name: /^Atlas / }).click();
     await expect(page.getByRole("button", { name: "Run now", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Finish setup", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Configure", exact: true })).toHaveCount(1);
     await page.reload();
-    await expect(page.getByRole("button", { name: "Finish setup", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Configure", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Run now", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Finish setup", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Choose an adapter", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Configure", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Adapter", exact: true })).toBeVisible();
     await page.locator("label").filter({ has: page.locator('input[name="new-agent-adapter"][value="codex_local"]') }).click();
-    await page.getByRole("button", { name: "Configure agent", exact: true }).click();
+    await page.getByRole("button", { name: "Configure", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connect a model", exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.get("setupAgentId")).toBe(nextSetup.id);
     const saved = await (await page.request.get(`/api/agents/${nextSetup.id}?companyId=${company.id}`)).json();
@@ -160,25 +160,26 @@ test.describe("Onboarding wizard", () => {
       const response = await route.fetch();
       const adapters = await response.json();
       await route.fulfill({ response, json: adapters.map((adapter: { type: string }) =>
-        adapter.type === "codex_local" ? { ...adapter, disabled: true } : adapter,
+        adapter.type === "codex_local" || adapter.type === "claude_local" ? { ...adapter, disabled: true } : adapter,
       ) });
     });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.clock.install();
     await page.goto("/onboarding");
-    await page.getByPlaceholder("e.g. Northwind Labs").fill(`E2E-Picker-${Date.now()}`);
+    await page.getByPlaceholder("e.g. Product Engineering Team").fill(`E2E-Picker-${Date.now()}`);
     await page.getByRole("button", { name: /^Continue/ }).click();
     await page.locator("#onboarding-agent-name").fill("Ada");
     await page.locator("#onboarding-agent-name").press("Enter");
-    await page.getByRole("button", { name: "Use API key instead" }).click();
     const group = page.getByRole("radiogroup", { name: "Model source" });
+    // The relay tile is offered next to any Claude or Codex tile, so it is the
+    // only one that can be alone in the row and start at full width.
     await expect(group.getByRole("radio")).toHaveCount(1);
-    const source = group.getByRole("radio", { name: /Claude/ });
+    const source = group.getByRole("radio", { name: /Relay API/ });
     await source.focus();
     await page.evaluate(() => document.fonts.ready);
     await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
 
-    const content = [source.locator("img"), source.getByText("Claude", { exact: true }), source.getByText("API key", { exact: true })];
+    const content = [source.locator("img"), source.getByText("Relay API", { exact: true }), source.getByText("Custom Gateway", { exact: true })];
     const measureContent = () => Promise.all(content.map((locator) => locator.evaluate((element) => {
       const range = document.createRange();
       if (element instanceof HTMLImageElement) range.selectNode(element);
@@ -372,18 +373,18 @@ test.describe("Onboarding wizard", () => {
     }
 
     await expect(
-      page.getByRole("heading", { name: "What is the name of your organization?" }),
+      page.getByRole("heading", { name: "Name your workspace" }),
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByPlaceholder("e.g. Northwind Labs").fill(`${COMPANY_NAME}-auth-signal`);
+    await page.getByPlaceholder("e.g. Product Engineering Team").fill(`${COMPANY_NAME}-auth-signal`);
     await page.getByRole("button", { name: /^Continue/ }).click();
 
     await page.waitForSelector("#onboarding-agent-name", { timeout: 30_000 });
     await page.locator("#onboarding-agent-name").fill("Ada");
     await page.getByRole("button", { name: "Next" }).click();
 
-    // Step 4 (Connect a model). By role rather than by label, because which
-    // adapters the row offers depends on the registry this environment reports.
-    const source = page.getByRole("radio").first();
+    // Step 4 (Connect your AI models). Claude is chosen by name because the
+    // first tile is the relay, which has no account sign-in to start.
+    const source = page.getByRole("radio", { name: /Claude/ });
     await source.waitFor({ timeout: 30_000 });
 
     // Nothing before the row is answered: the card is the answer to the tile,
@@ -471,16 +472,16 @@ test.describe("Onboarding wizard", () => {
       expect(grokAdapter).toBeDefined();
       const expectsPaperclipRunner = grokAdapter?.defaultRunner === "paperclip";
       await page.goto(`/${company.issuePrefix}/agents/all`);
-      await page.getByRole("toolbar", { name: "Agents controls" }).getByRole("button", { name: "New Agent", exact: true }).click();
+      await page.getByRole("toolbar", { name: "Agents" }).getByRole("button", { name: "New Agent", exact: true }).click();
       await page.getByLabel("Agent name", { exact: true }).fill("Galen");
       const setupResponse = page.waitForResponse(result => result.request().method() === "POST"
         && result.url().endsWith(`/api/companies/${company.id}/agents`));
-      await page.getByRole("button", { name: "Choose adapter", exact: true }).click();
+      await page.getByRole("button", { name: "Next", exact: true }).click();
       const setup = await (await setupResponse).json();
-      await expect(page.getByRole("heading", { name: "Choose an adapter", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Adapter", exact: true })).toBeVisible();
       await expect(page.getByRole("dialog").locator("summary").filter({ hasText: "Advanced" })).toHaveCount(0);
       await page.locator("label").filter({ has: page.locator('input[name="new-agent-adapter"][value="grok_local"]') }).click();
-      await page.getByRole("button", { name: "Configure agent", exact: true }).click();
+      await page.getByRole("button", { name: "Configure", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Connect a model", exact: true })).toBeVisible();
       expect(new URL(page.url()).searchParams.get("setupAgentId")).toBe(setup.id);
       const saved = await (await page.request.get(`/api/agents/${setup.id}?companyId=${company.id}`)).json();

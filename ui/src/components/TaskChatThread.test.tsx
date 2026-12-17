@@ -5048,11 +5048,11 @@ describe("TaskChatThread blocker links", () => {
       // the status label), the same glyph the task list draws (BUG-07).
       expect(orderedLinks).toEqual([
         "DonePAP-17424Run the guarded cutover",
-        "In ProgressPAP-17425Verify the live projection",
-        "TodoPAP-17427Verify the completed projection",
+        "In progressPAP-17425Verify the live projection",
+        "To doPAP-17427Verify the completed projection",
       ]);
       expect(notice.textContent).toContain(
-        "Now runningIn ProgressPAP-17426Restore live alias projection",
+        "Now runningIn progressPAP-17426Restore live alias projection",
       );
       expect(
         notice.querySelector('a[href="/issues/PAP-17426"]'),

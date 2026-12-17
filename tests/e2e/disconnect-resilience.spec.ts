@@ -338,6 +338,12 @@ test("signing out clears saved query data before a later outage reload", async (
     // Exercise native Storage deletion with multiple company records; a
     // single-company run can conceal key reordering during removal.
     for (let i = 0; i < 6; i += 1) additionalCompanies.push(await json(await request.post("/api/companies", { data: { name: `Sign-out cache scope ${i}` } })));
+    // Local mode has no account to leave, so "Sign out" only explains that there.
+    // Present this server as a signed-in deployment to reach the real sign-out.
+    await page.route("**/api/health", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), deploymentMode: "authenticated", bootstrapStatus: "ready" } });
+    });
     await page.goto(data.route);
     await expect(page.getByTestId("task-chat-history-content")).toBeVisible({ timeout: 30_000 });
     await expectCachedTask(page, data.issue);

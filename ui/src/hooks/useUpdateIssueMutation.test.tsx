@@ -263,7 +263,7 @@ describe("useUpdateIssueMutation", () => {
     expect(dialog.querySelectorAll("li")).toHaveLength(5);
     expect(dialog.querySelectorAll("a")).toHaveLength(0);
     expect(Array.from(dialog.querySelectorAll('li [role="img"]'), icon => icon.getAttribute("aria-label")))
-      .toEqual(["Backlog", "Todo", "In Progress", "In Review", "Blocked"]);
+      .toEqual(["Backlog", "To do", "In progress", "In review", "Blocked"]);
     for (const task of children) {
       expect(dialog.textContent).toContain(task.title);
       expect(dialog.textContent).not.toContain(task.identifier);
