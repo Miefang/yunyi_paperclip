@@ -196,7 +196,7 @@ runs once a night at 09:00 UTC.
 
 It:
 
-- selects the newest commit on `master` that carries a `canary/v*` tag (the
+- selects the newest commit on the default branch that carries a `canary/v*` tag (the
   tag is pushed only after a successful canary publish, so it is the
   green-publish signal)
 - skips with a job-summary reason when there is no new candidate or the

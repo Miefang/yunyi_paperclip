@@ -197,6 +197,67 @@ function withCanaryGitFixture(check) {
   }
 }
 
+test("release lanes check out the default branch instead of a hardcoded name", () => {
+  const workflow = readWorkflow("release.yml");
+  for (const job of ["select_nightly", "select_beta", "draft_stable_notes", "preflight_stable", "canonicalize_stable_notes"]) {
+    const body = workflow.split(`\n  ${job}:\n`)[1].split(/\n  [a-z_]+:\n/)[0];
+    assert.match(body, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+fetch-depth: 0/, job);
+  }
+  assert.doesNotMatch(workflow, /ref: master\n|origin\/master|git fetch origin master|compare\/master/);
+  // Publishing from a push stays limited to master in the canonical repository.
+  assert.match(workflow, /^on:\n  push:\n    branches:\n      - master\n  schedule:/m);
+});
+
+test("nightly selection works on a default branch named main and skips without a new canary", () => {
+  const job = readWorkflow("release.yml").split("\n  select_nightly:\n")[1].split("\n  smoke_nightly:\n")[0];
+  const script = job.match(/run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1].replace(/^ {10}/gm, "");
+  assert.ok(script, "missing inline nightly selection shell");
+  const root = mkdtempSync(path.join(os.tmpdir(), "nightly-selection-"));
+  const origin = path.join(root, "origin");
+  const cwd = path.join(root, "checkout");
+  const run = (command, args, options = {}) => {
+    const result = spawnSync(command, args, { cwd: origin, encoding: "utf8", timeout: 10_000, ...options });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const git = (...args) => run("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args]);
+  const select = () => {
+    const output = path.join(root, "output");
+    const summary = path.join(root, "summary");
+    writeFileSync(output, "");
+    writeFileSync(summary, "");
+    const stdout = run("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      cwd, env: { ...process.env, EXPLICIT_CANARY_VERSION: "", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+    });
+    return { stdout, output: readFileSync(output, "utf8") };
+  };
+  try {
+    mkdirSync(path.join(origin, "scripts"), { recursive: true });
+    git("init", "--initial-branch=main");
+    writeFileSync(path.join(origin, "scripts/release.sh"), "canary|nightly\n");
+    git("add", ".");
+    git("commit", "-m", "Canary source");
+    const canary = git("rev-parse", "HEAD");
+    git("commit", "--allow-empty", "-m", "Newer commit without a canary");
+    git("clone", "--quiet", origin, cwd);
+
+    const untagged = select();
+    assert.match(untagged.stdout, /Nightly skipped: No canary\/v\* tag found/);
+    assert.equal(untagged.output, "proceed=false\n");
+
+    git("tag", "canary/v2026.1.0-canary.100", canary);
+    assert.equal(select().output, `proceed=true\nsha=${canary}\ncanary_version=2026.1.0-canary.100\n`);
+
+    git("tag", "nightly/v2026.1.0-nightly.0", canary);
+    const shipped = select();
+    assert.match(shipped.stdout, /already shipped as/);
+    assert.equal(shipped.output, "proceed=false\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("canary publisher attaches the exact source while local and remote master are newer", () => {
   withCanaryGitFixture(({ cwd, git, pinned, newer, attach, guard }) => {
     assert.equal(guard().status, 1, "the unchanged release guard must reject detached HEAD even in Actions");
