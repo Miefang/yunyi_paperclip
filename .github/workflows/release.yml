@@ -542,7 +542,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Select nightly candidate
@@ -572,16 +572,16 @@ jobs:
               exit 1
             fi
           else
-            # Newest canary-tagged commit on master. Canary tags are pushed
-            # only after a successful canary publish, so tag presence is the
-            # green-publish signal. Walk master newest-first and stop at the
-            # first commit that carries a canary tag.
+            # Newest canary-tagged commit on HEAD, the default branch checked
+            # out above. Canary tags are pushed only after a successful canary
+            # publish, so tag presence is the green-publish signal. Walk it
+            # newest-first and stop at the first commit with a canary tag.
             sha="$(grep -m1 -F \
               -f <(git for-each-ref 'refs/tags/canary/v*' --format='%(objectname)') \
-              <(git rev-list origin/master -n 500) || true)"
+              <(git rev-list HEAD -n 500) || true)"
 
             if [ -z "$sha" ]; then
-              skip "No canary/v* tag found on the last 500 commits of master."
+              skip "No canary/v* tag found on the last 500 commits of the default branch."
               exit 0
             fi
 
@@ -794,7 +794,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Select beta candidate
@@ -839,7 +839,7 @@ jobs:
               exit 1
             fi
 
-            merge_base="$(git merge-base origin/master "$sha")"
+            merge_base="$(git merge-base HEAD "$sha")"
             echo "mode=candidate" >> "$GITHUB_OUTPUT"
             echo "sha=$sha" >> "$GITHUB_OUTPUT"
             echo "nightly_version=" >> "$GITHUB_OUTPUT"
@@ -848,7 +848,7 @@ jobs:
               echo ""
               echo "- Branch: \`$CANDIDATE_BRANCH\`"
               echo "- Head: \`$sha\`"
-              echo "- Base (merge-base with master): \`$merge_base\`"
+              echo "- Base (merge-base with the default branch): \`$merge_base\`"
               echo "- Cherry-picked commits:"
               echo ""
               echo '\`\`\`'
@@ -868,13 +868,13 @@ jobs:
               exit 1
             fi
           else
-            # Newest nightly-tagged commit on master.
+            # Newest nightly-tagged commit on HEAD, the default branch.
             sha="$(grep -m1 -F \
               -f <(git for-each-ref 'refs/tags/nightly/v*' --format='%(objectname)') \
-              <(git rev-list origin/master -n 2000) || true)"
+              <(git rev-list HEAD -n 2000) || true)"
 
             if [ -z "$sha" ]; then
-              echo "Error: no nightly/v* tag found on the last 2000 commits of master. Publish a nightly first, or pass source_version." >&2
+              echo "Error: no nightly/v* tag found on the last 2000 commits of the default branch. Publish a nightly first, or pass source_version." >&2
               exit 1
             fi
 
@@ -1086,7 +1086,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Configure git author
@@ -1129,9 +1129,9 @@ jobs:
             echo ""
             echo "- Branch: \`${branch}\`"
             echo "- Open the PR (a human opens it so CI runs):"
-            echo "  https://github.com/${GITHUB_REPOSITORY}/compare/master...${branch}?expand=1"
+            echo "  https://github.com/${GITHUB_REPOSITORY}/compare/${branch}?expand=1"
             echo "- Edit it during the soak. The stable promotion reads"
-            echo "  \`releases/beta/v${BETA_VERSION}.md\` from master."
+            echo "  \`releases/beta/v${BETA_VERSION}.md\` from the default branch."
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Post-publish verification: run the release smoke suite against the exact
@@ -1178,7 +1178,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Check beta soak
@@ -1463,7 +1463,7 @@ jobs:
           NOTES_PATH: ${{ needs.preflight_stable.outputs.notes_path }}
         run: |
           set -euo pipefail
-          git fetch origin master --quiet
+          git fetch origin --quiet
           git show "${NOTES_REF}:${NOTES_PATH}" > "$RUNNER_TEMP/stable-notes.md"
           echo "STABLE_NOTES_FILE=$RUNNER_TEMP/stable-notes.md" >> "$GITHUB_ENV"
 
@@ -1570,7 +1570,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: master
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
       - name: Configure git author
@@ -1603,5 +1603,5 @@ jobs:
             echo ""
             echo "- Branch: \`${branch}\`"
             echo "- Open and merge the PR (a human opens it so CI runs):"
-            echo "  https://github.com/${GITHUB_REPOSITORY}/compare/master...${branch}?expand=1"
+            echo "  https://github.com/${GITHUB_REPOSITORY}/compare/${branch}?expand=1"
           } >> "$GITHUB_STEP_SUMMARY"
